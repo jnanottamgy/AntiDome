@@ -35,7 +35,7 @@ Your AI has to be able to run commands on your computer. Chat websites and phone
 
 ## What it looks for
 
-| | |
+| Question | What it checks |
 |---|---|
 | **Is something bad here?** | Viruses, trojans, spyware, miners, password thieves, fake Windows programs, disguised files, bad browser extensions, remote-control tools you didn't know about, attack commands someone tricked you into pasting, and AI skills or plug-ins that misbehave |
 | **Did someone change something quietly?** | A mail rule that forwards your invoices, a browser that goes through a stranger's server, new bank details in your AI's instructions, a job that copies your documents away |
@@ -61,11 +61,13 @@ We test it in two ways, and tell you both results.
 
 **Planted fakes.** For every change, real machines at GitHub plant harmless fake threats. AntiDome has to find every one, change nothing while looking, and put every fix back exactly.
 
-| | Fakes found | Fixes put back exactly | First answer after |
-|---|---|---|---|
-| Windows 11, Windows Server | @WF@ | @WU@ | @WT@ |
-| Mac | @MF@ | @MU@ | @MT@ |
-| Ubuntu | @UF@ | @UU@ | @UT@ |
+| | Fakes found | Fixes put back exactly | First answer after | Every folder after |
+|---|---|---|---|---|
+| Windows 11 | 86 of 86 | 49 of 49 | 71 seconds | 8 minutes, 850,000 files |
+| Windows 11 without admin rights | 62 of 62 | 29 of 29 | 59 seconds | 8 minutes, 816,000 files |
+| Windows Server | 88 of 88 | 51 of 51 | 75 seconds | 9 minutes, 1.3 million files |
+| Mac | 46 of 46 | 24 of 24 | 30 seconds | 4 minutes, 1.9 million files |
+| Ubuntu | 59 of 59 | 29 of 29 | 17 seconds | 2 minutes, 900,000 files |
 
 That shows nothing is broken. It doesn't show that AntiDome finds everything, because the same people wrote the fakes and the rules.
 
@@ -86,7 +88,7 @@ What we make of that:
 
 We also tried a **model that runs entirely on a normal computer**, without internet or graphics card (9 billion parameters, in OpenCode). Without AntiDome it said "no obvious signs of malware" and called the hidden miner a legitimate app: 0 of 20. With AntiDome it found 6, including the miner and a job that sent all photos to a stranger every night. We then let AntiDome repeat the main points at the end, and it found 8. That was one try each, and a check took 17 minutes. With a graphics card it is much faster.
 
-These are small numbers: 21 runs on Linux computers. On Windows we could only test what AntiDome shows the AI, not the whole conversation. If you compare it yourself, please [share the result](https://github.com/jnanottamgy/AntiDome/issues), good or bad.
+These are small numbers: 21 runs on Linux computers, with one small and one large cloud model and the local one. On Windows we could only test what AntiDome shows the AI, not the whole conversation. If you compare it yourself, please [share the result](https://github.com/jnanottamgy/AntiDome/issues), good or bad.
 
 ## What it can't do
 
