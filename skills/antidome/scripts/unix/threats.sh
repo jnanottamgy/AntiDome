@@ -16,10 +16,11 @@ plain() { lower | LC_ALL=C tr -d '"`^'"'"; }   # quotes in the middle of words a
 
 # Prints "group TAB points TAB reason" for every sign in one or more command lines (one per line on stdin).
 command_signs() {
-  local text g p s rx why; text=$(plain)
+  local text far g p s rx why; text=$(plain)
   printf '%s\n' "$text" | LC_ALL=C grep -Eq -- "$ANY_RULE" || { ai_talk "$text" && printf 'ai\t60\tcontains text that tries to give orders to AI scanners\n'; return; }
+  far=$(printf '%s\n' "$text" | grep -Ev 'https?://(localhost|127\.|169\.254\.|10\.|192\.168\.)')   # sending something to your own network is no sign of anything
   while IFS=$T read -r g p s rx why; do
-    if printf '%s\n' "$text" | LC_ALL=C grep -Eq -- "$rx"; then printf '%s\t%s\t%s\n' "$g" "$p" "$why"; fi
+    if case $g in upload) printf '%s\n' "$far" ;; *) printf '%s\n' "$text" ;; esac | LC_ALL=C grep -Eq -- "$rx"; then printf '%s\t%s\t%s\n' "$g" "$p" "$why"; fi
   done <"$WORK/rules"
   ai_talk "$text" && printf 'ai\t60\tcontains text that tries to give orders to AI scanners\n'
 }
@@ -149,7 +150,7 @@ startup_mac() {
   [ -n "$ADMIN" ] || gap 'Login items kept by macOS itself' 'needs admin rights'
 }
 startup_linux() {
-  local f l n line how
+  local f l n line how what
   # Services: everything people or programs added, plus anything among the system's own that no package brought
   while IFS= read -r f; do
     case $f in "$ME"/*) n="unit-off:user $f" ;; *) n="unit-off:system $f" ;; esac
@@ -168,7 +169,12 @@ startup_linux() {
     [ -r "$f" ] && while IFS= read -r l; do line=$(printf '%s' "$l" | sed -E 's/.*(RUN(\{program\})?\+?=|Invoke[^"]*)[^"]*"([^"]*)".*/\3/'); start "the system runs it by itself (${f##*/})" "$line" "line-off:$f|$l"; done < <(lines_of "$f" | grep -E 'RUN(\{program\})?\+?="|(Pre|Post)-Invoke[^"]*"')
   done
   # Programs that sit among the system's own, but that no package brought
-  while IFS= read -r f; do sign "$f" place 40 'sits among the programs of the system, but no package brought it'; name_signs "$f" | add_signs "$f"; script_signs_of "$f"; done < <(find /usr/bin /usr/sbin /usr/lib/systemd /usr/libexec -maxdepth 1 -type f -perm -0100 ! -name policy-rc.d 2>/dev/null | unowned | head -40)
+  what='' n=0
+  while IFS= read -r f; do
+    line=$( { name_signs "$f"; case $(vouch "$f") in (script) script_signs "$f" ;; esac; } ); claims_system "$f" && line="$line"$'\n'"claims${T}50${T}$CLAIMS"
+    if [ -n "$(printf '%s\n' "$line" | grep .)" ]; then sign "$f" place 40 'sits among the programs of the system, but no package brought it'; printf '%s\n' "$line" | add_signs "$f"; else n=$((n + 1)); what="${what:+$what, }$f"; fi
+  done < <(find /usr/bin /usr/sbin /usr/lib/systemd /usr/libexec -maxdepth 1 -type f -perm -0100 ! -name policy-rc.d 2>/dev/null | unowned | head -40)
+  [ $n -gt 0 ] && finding strangers 'Tidy up' "$n program$(plural $n) among the system's own that no package brought" "$what" 'usually downloaded by hand. An attacker with full control could also hide one there, and nobody updates them' 'ask the user if they know them' ''
   while IFS= read -r f; do sign "$f" core 60 'can be loaded into the core of Linux, but no package brought it'; n=${f##*/}; grep -rqsw -- "${n%%.ko*}" /etc/modules /etc/modules-load.d && link "$f" 'is loaded when the computer starts' "${n%%.ko*}" ''; done < <(find /lib/modules -name '*.ko*' -type f ! -path '*/updates/*' ! -path '*/dkms/*' 2>/dev/null | unowned | grep -Ev '/(nvidia|vbox|zfs|spl|wl|v4l2loopback|vmmon|vmnet|r8168|rtl)' | head -10)
   while IFS= read -r l; do sign "$l" trick 50 'is searched for shared program parts before the real ones'; link "$l" 'listed in /etc/ld.so.conf.d' "$l" ''; done < <(grep -rhsE '^/(tmp|var/tmp|dev/shm|home)/' /etc/ld.so.conf /etc/ld.so.conf.d)
   for f in /var/spool/cron/atjobs/* /var/spool/at/*; do [ -f "$f" ] && [ -r "$f" ] && script_signs "$f" | add_signs "$f" && link "$f" 'a one-time job starts it (at)' "$f" "quarantine:$f"; done

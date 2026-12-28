@@ -153,6 +153,9 @@ echo; echo '== 1. clean machine'; look --fresh first
 grep -q 'FIRST LOOK DONE\|FINISHED\.' "$LAB/report" || fail 'the first look never finished'
 awk -F'\t' '$3 == "Danger" { print $4 ": " $5 }' "$ANTIDOME_HOME/findings" | while IFS= read -r l; do echo "  !! false Danger on a clean machine: $l"; done | tee "$LAB/false"; [ -s "$LAB/false" ] && fail 'false Danger on a clean machine'
 
+# What GitHub itself puts on these machines
+awk -F'\t' '$3 == "Suspicious" && $5 !~ /Veertu|\/opt\/(primer|hca|volume-initializer)|update-aws|policy-rc/ { print $4 ": " $5 }' "$ANTIDOME_HOME/findings" >"$LAB/false"; [ -s "$LAB/false" ] && { fail 'false suspicion on a clean machine'; cat "$LAB/false"; }
+
 echo; echo '== 2. planting fakes'; planted=''
 while IFS='|' read -r name on root id rating fix what; do [ -n "$name" ] || continue; case $on in *$S*) ;; *) continue ;; esac; [ -n "$QUICK" ] && case $name in late_*) continue ;; esac; [ "$root" = 1 ] && [ -z "$ROOT" ] && continue; put "$name"; planted="$planted $name"; done <<<"$FAKES"; sleep 1; echo " $planted"
 snapshot >"$LAB/before"

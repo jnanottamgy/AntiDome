@@ -336,7 +336,7 @@ function Write-Report {
         foreach ($f in ($these | Select-Object -First $max[$rating])) {
             "[$($f.n)] $($f.title)$(if ($f.new -and $new -and $new -le 5) { ' (NEW since the last scan)' })"
             if ($f.what) { "    what: $(Quote $f.what 115)" }
-            if ($f.why) { "    why:  $((@($f.why) | Select-Object -First 3) -join '; ')" }
+            if ($f.why) { $why = ''; foreach ($w in @($f.why)) { if ($why -and $why.Length + $w.Length -gt 150) { break }; $why += $(if ($why) { '; ' }) + $w }; "    why:  $why" }
             "    fix:  $($f.how)"
         }
         if ($rating -in 'Danger', 'Suspicious') { foreach ($f in ($these | Select-Object -Skip $max[$rating])) { "[$($f.n)] $($f.title)$(if ($f.what) { ': ' + (Quote $f.what 80) })" } }   # these are always listed, however many there are

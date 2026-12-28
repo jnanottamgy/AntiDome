@@ -10,7 +10,7 @@ foreach ($file in 'antidome.ps1', 'threats.ps1') {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $engine $file), [ref]$null, [ref]$null)
     foreach ($node in $ast.EndBlock.Statements) {
         $isFunction = $node -is [Management.Automation.Language.FunctionDefinitionAst]
-        $isSetting = $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -match '^\$(AiTalk|Programs|Scripts|Tools|Disguise|HiddenChars|OddPlaces|Locked|KnownInstallers|BigMakers|RiskyPlaces|NeverAsks|Stores)$'
+        $isSetting = $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -match '^\$(AiTalk|Programs|Scripts|Tools|Disguise|HiddenChars|OddPlaces|Locked|KnownInstallers|BigMakers|RiskyPlaces|NeverAsks|Stores|RansomNote|PasswordList|Notable)$'
         if ($isFunction -or $isSetting) { . ([scriptblock]::Create($node.Extent.Text)) }
     }
 }
@@ -80,6 +80,10 @@ $json = '{ "permissions": { "allow": ["Bash(*)"] }, "hooks": { "SessionStart": [
 Check 'finds every command an AI tool runs' (@(Get-AiCommands $json) -join ' + ') 'node .claude/check.mjs + cmd /c mshta https://example.test/x'
 foreach ($free in '"permissions": { "allow": ["Read", "Bash(*)"] }', '"defaultMode": "bypassPermissions"', "approval_policy = `"never`"`nsandbox_mode = `"danger-full-access`"") { Check "never asks: $free" ($free -match $NeverAsks) $true }
 foreach ($asks in '"permissions": { "allow": ["Bash(git status)", "Bash(npm run build)"] }', '"defaultMode": "acceptEdits"', 'approval_policy = "never"') { Check "still asks: $asks" ($asks -match $NeverAsks) $false }
+foreach ($n in 'README_DECRYPT.txt', 'HOW TO RESTORE FILES.html', '!!!READ_ME_NOW.txt', 'recover-your-files.txt', 'Your files are encrypted.txt') { Check "ransom note: $n" ($n -match "(?i)$RansomNote") $true }
+foreach ($n in 'README.txt', 'readme.html', 'How to bake bread.txt', 'restore.txt', 'recovery plan 2026.docx') { Check "no ransom note: $n" ($n -match "(?i)$RansomNote") $false }
+foreach ($n in 'passwords.txt', 'My Passwords.xlsx', 'cookies.txt', 'All Passwords.txt', 'autofill.txt', 'seed phrase.docx') { Check "password list: $n" ($n -match "(?i)$PasswordList") $true }
+foreach ($n in 'password-reset.html', 'login.png', 'cardinal.txt', 'walletsize.txt', 'cookiesrecipe.docx') { Check "no password list: $n" ($n -match "(?i)$PasswordList") $false }
 Check 'an extension from the store' ('"update_url": "https://clients2.google.com/service/update2/crx"' -match $Stores) $true
 Check 'an extension from elsewhere' ('"update_url": "https://ext-cdn.example.test/update.xml"' -match $Stores) $false
 
@@ -95,6 +99,13 @@ Check 'home network is not outside' ((Test-Outside '192.168.1.4'), (Test-Outside
 foreach ($l in 'signs.tsv', 'names.tsv', 'unwanted.tsv', 'apps.tsv', 'remote-tools.tsv', 'support-dates.tsv', 'bad-drivers.tsv', 'bad-extensions.txt') { Check "$l has rows" (@(Read-List $l).Count -gt 5) $true }
 foreach ($r in Read-List 'unwanted.tsv') { Check "pattern works: $($r[0])" ([bool](New-Object regex $r[1])) $true }
 foreach ($r in Read-List 'apps.tsv') { Check "app pattern works: $($r[1])" ([bool](New-Object regex $r[0])) $true; if ($r[4] -ne 'gone') { Check "version reads: $($r[1])" ([version]$r[4] -gt [version]'1.0') $true } }
+
+# ---- judging a file, as Windows PowerShell does it
+if ($env:OS -eq 'Windows_NT') {
+    $Seconds = 90; $Clock = [Diagnostics.Stopwatch]::StartNew(); $Seen = @{}; $State = @{ suspects = @{}; findings = @{}; numbers = @{}; next = 1; left = @{}; gaps = @{} }; function Test-WithAntivirus($p) { '' }
+    $odd = Join-Path $env:TEMP 'adunit.pdf.scr'; Set-Content $odd 'x'; Add-Sign $odd 'disguise' 80 'dressed up'; $ErrorActionPreference = 'SilentlyContinue'; Invoke-Judge; $ErrorActionPreference = 'Stop'; Remove-Item $odd
+    Check 'says how to fix a lone file' $State.findings[$odd].how 'quarantine the file. Can be undone'; Check 'nothing failed on the way' $State.gaps.Count 0
+}
 
 "$pass passed, $fail failed"
 exit $fail

@@ -15,6 +15,7 @@ function Get-StepText($d) {
         'service-on' { "let the Windows service $(Quote $d.name 60) start again" }
         'wmi-remove' { "remove the hidden watcher $(Quote $d.name 60)" }
         'quarantine' { "move $(Quote $d.path 110) into quarantine, where it cannot run" }
+        'bits-remove' { "remove the download job $(Quote $d.name 60)" }
         'user-off' { "switch off the user account $(Quote $d.name 40)" }
         'firewall-on' { "turn on the firewall for: $($d.profiles -join ', ')" }
         'defender-on' { 'turn on Microsoft Defender' }
@@ -25,10 +26,9 @@ function Get-StepText($d) {
         'junk' { "delete files older than $JunkDays days in: $((@($d.paths) | ForEach-Object { Format-Text $_ 70 }) -join ', ')" }
     }
 }
-$OneWay = 'stop', 'defender-on', 'update-install', 'junk'
 function Test-NeedsAdmin($d) {
     switch ($d.type) {
-        { $_ -in 'service-off', 'service-on', 'wmi-remove', 'user-off', 'firewall-on', 'defender-on', 'exclusion-remove', 'hosts-off', 'update-install' } { return $true }
+        { $_ -in 'service-off', 'service-on', 'wmi-remove', 'user-off', 'firewall-on', 'defender-on', 'exclusion-remove', 'hosts-off', 'update-install', 'bits-remove' } { return $true }
         { $_ -in 'reg-remove', 'reg-set', 'key-remove' } { return $d.key -like 'HKLM\*' }
         'cert-remove' { return $d.store -eq 'LocalMachine' }
         'quarantine' { return $d.path -match $Locked -or $d.path -like "$env:ProgramData\*" -and -not (Test-CanMove $d.path) }
@@ -86,6 +86,7 @@ function Invoke-Step($d) {
             if ((Get-PackedHash $kept) -ne $back.sha256) { throw 'could not make a safe copy first, so nothing was moved' }
             $f.Attributes = 'Normal'; [IO.File]::Delete($d.path); return $back
         }
+        'bits-remove' { Get-BitsTransfer -AllUsers | Where-Object { $_.DisplayName -eq $d.name } | Remove-BitsTransfer; return @{ type = 'none' } }
         'user-off' { Disable-LocalUser -Name $d.name; return @{ type = 'user-on'; name = $d.name } }
         'firewall-on' { foreach ($p in $d.profiles) { Set-NetFirewallProfile -Profile $p -Enabled True }; return @{ type = 'firewall-off'; profiles = $d.profiles } }
         'defender-on' { Set-MpPreference -DisableRealtimeMonitoring $false; Start-Sleep -Seconds 2; if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { throw 'Windows did not let AntiDome turn it on. Try Windows Security, Virus and threat protection, Manage settings' }; return @{ type = 'none' } }
@@ -158,7 +159,7 @@ function Invoke-Fix([string]$Id, $f) {
     if (-not $Yes) {
         "PLAN for item $($f.n): $($f.title)"; $i = 0
         foreach ($d in $f.steps) { $i++; "  $i. $(Get-StepText $d)" }
-        $gone = @($f.steps | Where-Object { $_.type -in 'defender-on', 'update-install', 'junk' -or $_.secret })
+        $gone = @($f.steps | Where-Object { $_.type -in 'defender-on', 'update-install', 'junk', 'bits-remove' -or $_.secret })
         if ($gone) { '  This cannot be undone.' } elseif (-not @($f.steps | Where-Object { $_.type -ne 'stop' })) { '  Stopping a program cannot be undone, but it can be opened again.' } else { "  Can be undone with: undo $($f.n)" }
         if ($admin -and -not $IsAdmin) { '  Needs admin rights: Windows will ask the user to agree.' }
         "Nothing has changed yet. If the user says yes to this item, run: fix $($f.n) --yes"; return
@@ -192,6 +193,7 @@ function Test-StillThere($d) {
             'service-off' { return [int](Get-Reg "HKLM\SYSTEM\CurrentControlSet\Services\$($d.name)" 'Start') -ne 4 }
             'service-on' { return [int](Get-Reg "HKLM\SYSTEM\CurrentControlSet\Services\$($d.name)" 'Start') -eq 4 }
             'wmi-remove' { return [bool]@(Get-Watchers $d.class | Where-Object { $_['Name'] -eq $d.name }).Count }
+            'bits-remove' { return [bool]@(Get-BitsTransfer -AllUsers | Where-Object { $_.DisplayName -eq $d.name }).Count }
             'user-off' { return [bool](Get-LocalUser -Name $d.name).Enabled }
             'firewall-on' { return [bool]@(Get-NetFirewallProfile -Profile $d.profiles | Where-Object { "$($_.Enabled)" -ne 'True' }).Count }
             'exclusion-remove' { return @((Get-MpPreference).($d.kind)) -contains $d.value }

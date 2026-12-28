@@ -220,7 +220,7 @@ section() { # RATING HEADING MAX
     if [ $shown -gt "$3" ]; then case $1 in Danger | Suspicious) ;; *) break ;; esac; echo "[$n] $title${what:+: $(quote "$(unpack "${what//%7C/|}")" 80)}"; continue; fi   # these are always listed, however many there are
     [ "$many" = yes ] && new=''; echo "[$n] $title${new:+ (NEW since the last scan)}"
     [ -n "$what" ] && echo "    what: $(quote "$(unpack "${what//%7C/|}")" 115)"
-    [ -n "$why" ] && echo "    why:  $why"
+    [ -n "$why" ] && echo "    why:  $(printf '%s' "$why" | awk '{ n = split($0, a, /; /); s = a[1]; for (i = 2; i <= n && length(s) + length(a[i]) <= 150; i++) s = s "; " a[i]; print s }')"
     echo "    fix:  $how"
   done < <(sed 's/|/%7C/g' "$WORK/section" | tr '\t' '|')
   case $1 in Danger | Suspicious) ;; *) [ "$count" -gt "$3" ] && echo "    and $((count - $3)) more like these. They appear as you deal with the ones above." ;; esac
