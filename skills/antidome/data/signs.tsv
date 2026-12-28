@@ -1,0 +1,34 @@
+# AntiDome list: signs of trouble in a command line
+# Used on: things that start by themselves, running programs, typed commands, AI tool settings
+# Written for AntiDome (MIT). Patterns use only syntax that PowerShell, grep and awk all understand.
+# They run on lower-case text with quotes, carets and backticks removed. system: w = Windows, u = Mac and Linux, a = all
+# group	points	system	pattern	reason
+hidden	50	w	-e[a-z]* +[a-z0-9+/]{40,}={0,2}	its command is scrambled so nobody can read it
+hidden	40	a	frombase64string|base64 +(-d|--decode)	unscrambles hidden instructions
+hidden	25	w	-w[a-z]* +(h[a-z]*|1)( |$)	runs in a window you can't see
+hidden	30	w	conhost(\.exe)? +--headless	runs in a window you can't see
+download	70	w	(iex|invoke-expression).*(irm|iwr|invoke-webrequest|invoke-restmethod|downloadstring|net\.webclient|curl|wget)	downloads something from the internet and runs it straight away
+download	70	w	(irm|iwr|invoke-webrequest|invoke-restmethod|downloadstring|net\.webclient|curl|wget).*\| *(iex|invoke-expression)	downloads something from the internet and runs it straight away
+download	40	w	downloadstring|downloadfile|net\.webclient|start-bitstransfer|bitsadmin.*/transfer	downloads something from the internet
+download	60	w	certutil.*[-/](urlcache|decode)	uses a certificate tool to download or unpack something, a classic trick
+download	70	w	msiexec.*[ =]https?:	installs a program straight from a web address
+trick	80	w	mshta.*(https?:|javascript:|vbscript:)	uses an old Windows tool to run code from the web, a classic trick
+trick	80	w	regsvr32.*(https?:|scrobj)	uses a Windows tool to run code it was never meant to run
+trick	80	w	rundll32.*(javascript:|https?:)	uses a Windows tool to run code it was never meant to run
+trick	50	w	(installutil|regasm|regsvcs|cmstp|msbuild|forfiles|pcalua)(\.exe)? .*(\\temp\\|\\appdata\\|\\public\\|\\programdata\\)	uses a developer or system tool to start something from a hiding place
+trick	60	w	\\[^ \\:]+\.(txt|log|dat|jpg|png|ini|docx?|pdf):[^ \\]+	runs something tucked inside another file
+place	40	w	(wscript|cscript|mshta|powershell|pwsh|cmd|python|pythonw|autoit3?|node)(\.exe)? .*(\\temp\\|\\appdata\\|\\public\\|\\programdata\\|\\downloads\\).*\.(vbs|vbe|js|jse|wsf|hta|ps1|bat|cmd|a3x|au3|py|pyw)	runs a script from a folder where programs don't normally live
+disarm	90	w	(set|add)-mppreference.*(disable|exclusion)|disableantispyware|sc(\.exe)? +(stop|delete|config) +(windefend|sense|wdnissvc)	tries to switch off or blind the antivirus
+ransom	90	w	vssadmin.*delete.*shadows|wmic.*shadowcopy.*delete|wbadmin.*delete|bcdedit.*recoveryenabled.*no	deletes the backups Windows keeps, which ransomware does
+miner	80	a	stratum[0-9]?\+(tcp|ssl|tls)|--donate-level|--algo[ =](rx|cn|kawpow|ethash)|xmrig|minexmr|nanopool|supportxmr|2miners	mines cryptocurrency
+download	70	u	(curl|wget)[^|]*\| *(sudo +)?(ba|z|da|k)?sh( |$)	downloads something from the internet and runs it straight away
+download	70	u	(ba|z|da|k)?sh -c .*[$][(](curl|wget)	downloads something from the internet and runs it straight away
+hidden	80	u	base64 +(-d|--decode)[^|]*\| *(sudo +)?(ba|z|da|k)?sh	unscrambles hidden instructions and runs them
+trick	80	u	/dev/tcp/|(nc|ncat|netcat) .*-e +[^ ]*sh|mkfifo .*(nc|ncat)( |$)	gives someone else control of this computer over the internet
+trick	60	u	python[0-9.]* -c .*(exec|eval)[(].*(base64|decode|decompress)	unscrambles hidden instructions and runs them
+trick	80	u	osascript.*(hidden answer|default answer.*password)	shows a fake password box
+steal	80	u	dscl .* -authonly|security +(dump-keychain|find-generic-password.* -w)	tries to read or test your password
+trick	50	u	xattr +-(c|r|rc|cr|d +com\.apple\.quarantine)	switches off the Mac's safety check on a download
+place	50	u	(^| )(/private)?(/tmp|/var/tmp|/dev/shm)/[^ ]+	runs from a temporary folder
+hidden	50	u	(^| |/)\.[a-z0-9_-]+/\.[a-z0-9_.-]+	runs from a hidden folder inside a hidden folder
+ransom	60	u	chattr +[+]i|histfile=/dev/null|unset +histfile|history +-c	hides its tracks or makes itself hard to remove

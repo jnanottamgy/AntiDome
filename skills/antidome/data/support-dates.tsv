@@ -1,0 +1,196 @@
+# AntiDome list: support-dates.tsv
+# Source: https://endoflife.date
+# Licence: MIT
+# Built: 2026-12-28
+# system	version	edition	name	fixes end
+windows	26300	business	Windows 11 26H2	2029-10-09
+windows	26300	home-pro	Windows 11 26H2	2028-10-10
+windows	28000	business	Windows 11 26H1	2029-03-13
+windows	28000	home-pro	Windows 11 26H1	2028-03-14
+windows	26200	business	Windows 11 25H2	2028-10-10
+windows	26200	home-pro	Windows 11 25H2	2027-10-12
+windows	26100	business	Windows 11 24H2	2027-10-12
+windows	26100	home-pro	Windows 11 24H2	2026-10-13
+windows	22631	business	Windows 11 23H2	2026-11-10
+windows	22631	home-pro	Windows 11 23H2	2025-11-11
+windows	19045	any	Windows 10 22H2	2025-10-14
+windows	22621	business	Windows 11 22H2	2025-10-14
+windows	22621	home-pro	Windows 11 22H2	2024-10-08
+windows	19044	business	Windows 10 21H2	2024-06-11
+windows	19044	home-pro	Windows 10 21H2	2023-06-13
+windows	22000	business	Windows 11 21H2	2024-10-08
+windows	22000	home-pro	Windows 11 21H2	2023-10-10
+windows	19043	any	Windows 10 21H1	2022-12-13
+windows	19042	business	Windows 10 20H2	2023-05-09
+windows	19042	home-pro	Windows 10 20H2	2022-05-10
+windows	19041	any	Windows 10 2004	2021-12-14
+windows	18363	business	Windows 10 1909	2022-05-10
+windows	18363	home-pro	Windows 10 1909	2021-05-11
+windows	18362	any	Windows 10 1903	2020-12-08
+windows	17763	business	Windows 10 1809	2021-05-11
+windows	17763	home-pro	Windows 10 1809	2020-11-10
+windows	17134	business	Windows 10 1803	2021-05-11
+windows	17134	home-pro	Windows 10 1803	2019-11-12
+windows	16299	business	Windows 10 1709	2020-10-13
+windows	16299	home-pro	Windows 10 1709	2019-04-09
+windows	15063	business	Windows 10 1703	2019-10-08
+windows	15063	home-pro	Windows 10 1703	2018-10-09
+windows	14393	business	Windows 10 1607	2019-04-09
+windows	14393	home-pro	Windows 10 1607	2018-04-10
+windows	10586	any	Windows 10 1511	2017-10-10
+windows	10240	any	Windows 10 1507	2017-05-09
+windows	10240	any	Windows 10 1507	2020-11-10
+macos	27	any	macOS 27 Golden Gate	supported
+macos	26	any	macOS 26 Tahoe	supported
+macos	15	any	macOS 15 Sequoia	supported
+macos	14	any	macOS 14 Sonoma	2026-09-14
+macos	13	any	macOS 13 Ventura	2025-09-15
+macos	12	any	macOS 12 Monterey	2024-09-16
+macos	11	any	macOS 11 Big Sur	2026-02-02
+macos	10.15	any	macOS 10.15 Catalina	2026-02-02
+macos	10.14	any	macOS 10.14 Mojave	2021-10-25
+macos	10.13	any	macOS 10.13 High Sierra	2020-12-01
+macos	10.12	any	macOS 10.12 Sierra	2019-10-01
+macos	10.11	any	macOS 10.11 El Capitan	2018-12-01
+macos	10.10	any	macOS 10.10 Yosemite	2017-08-01
+macos	10.9	any	macOS 10.9 Mavericks	2016-12-01
+macos	10.8	any	macOS 10.8 Mountain Lion	2015-08-13
+macos	10.7	any	macOS 10.7 Lion	2012-10-04
+macos	10.6	any	macOS 10.6 Snow Leopard	2011-07-25
+macos	10.5	any	macOS 10.5 Leopard	2009-08-13
+macos	10.4	any	macOS 10.4 Tiger	2007-11-14
+macos	10.3	any	macOS 10.3 Panther	2005-04-15
+macos	10.2	any	macOS 10.2 Jaguar	2003-10-03
+macos	10.1	any	macOS 10.1 Puma	2002-06-06
+macos	10.0	any	macOS 10.0 Cheetah	2001-06-22
+ubuntu	26.10	any	Ubuntu 26.10	2027-07-15
+ubuntu	26.04	any	Ubuntu 26.04	2031-05-29
+ubuntu	25.10	any	Ubuntu 25.10	2026-07-09
+ubuntu	25.04	any	Ubuntu 25.04	2026-01-15
+ubuntu	24.10	any	Ubuntu 24.10	2025-07-10
+ubuntu	24.04	any	Ubuntu 24.04	2029-05-31
+ubuntu	23.10	any	Ubuntu 23.10	2024-07-12
+ubuntu	23.04	any	Ubuntu 23.04	2024-01-20
+ubuntu	22.10	any	Ubuntu 22.10	2023-07-20
+ubuntu	22.04	any	Ubuntu 22.04	2027-06-01
+ubuntu	21.10	any	Ubuntu 21.10	2022-07-14
+ubuntu	21.04	any	Ubuntu 21.04	2022-01-20
+ubuntu	20.10	any	Ubuntu 20.10	2021-07-22
+ubuntu	20.04	any	Ubuntu 20.04	2025-05-31
+ubuntu	19.10	any	Ubuntu 19.10	2020-07-06
+ubuntu	19.04	any	Ubuntu 19.04	2020-01-23
+ubuntu	18.10	any	Ubuntu 18.10	2019-07-18
+ubuntu	18.04	any	Ubuntu 18.04	2023-05-31
+ubuntu	17.10	any	Ubuntu 17.10	2018-07-19
+ubuntu	17.04	any	Ubuntu 17.04	2018-01-13
+ubuntu	16.10	any	Ubuntu 16.10	2017-07-20
+ubuntu	16.04	any	Ubuntu 16.04	2021-04-02
+ubuntu	15.10	any	Ubuntu 15.10	2016-07-28
+ubuntu	15.04	any	Ubuntu 15.04	2016-02-04
+ubuntu	14.10	any	Ubuntu 14.10	2015-07-23
+ubuntu	14.04	any	Ubuntu 14.04	2019-04-02
+ubuntu	13.10	any	Ubuntu 13.10	2014-07-17
+ubuntu	13.04	any	Ubuntu 13.04	2014-01-27
+ubuntu	12.10	any	Ubuntu 12.10	2014-05-16
+ubuntu	12.04	any	Ubuntu 12.04	2017-04-28
+ubuntu	11.10	any	Ubuntu 11.10	2013-05-09
+ubuntu	11.04	any	Ubuntu 11.04	2012-10-28
+ubuntu	10.10	any	Ubuntu 10.10	2012-04-10
+ubuntu	10.04	any	Ubuntu 10.04	2013-05-09
+ubuntu	9.10	any	Ubuntu 9.10	2011-04-30
+ubuntu	9.04	any	Ubuntu 9.04	2010-10-23
+ubuntu	8.10	any	Ubuntu 8.10	2010-04-30
+ubuntu	8.04	any	Ubuntu 8.04	2013-05-09
+ubuntu	7.10	any	Ubuntu 7.10	2009-04-18
+ubuntu	7.04	any	Ubuntu 7.04	2008-10-19
+ubuntu	6.10	any	Ubuntu 6.10	2008-04-26
+ubuntu	6.06	any	Ubuntu 6.06	2011-06-01
+ubuntu	5.10	any	Ubuntu 5.10	2007-04-13
+ubuntu	5.04	any	Ubuntu 5.04	2006-10-31
+ubuntu	4.10	any	Ubuntu 4.10	2006-04-30
+debian	13	any	Debian 13	2030-06-30
+debian	12	any	Debian 12	2028-06-30
+debian	11	any	Debian 11	2026-08-31
+debian	10	any	Debian 10	2024-06-30
+debian	9	any	Debian 9	2022-07-01
+debian	8	any	Debian 8	2020-06-30
+debian	7	any	Debian 7	2018-05-31
+debian	6	any	Debian 6	2016-02-29
+debian	5	any	Debian 5	2012-02-06
+debian	4	any	Debian 4	2010-02-15
+debian	3.1	any	Debian 3.1	2008-03-31
+debian	3.0	any	Debian 3.0	2006-06-30
+debian	2.2	any	Debian 2.2	2003-06-30
+debian	2.1	any	Debian 2.1	2000-10-30
+debian	2.0	any	Debian 2.0	1999-02-15
+debian	1.3	any	Debian 1.3	1998-12-08
+debian	1.2	any	Debian 1.2	1997-10-23
+debian	1.1	any	Debian 1.1	1996-12-12
+fedora	45	any	Fedora 45	2027-12-08
+fedora	44	any	Fedora 44	2027-06-02
+fedora	43	any	Fedora 43	2026-12-02
+fedora	42	any	Fedora 42	2026-05-27
+fedora	41	any	Fedora 41	2025-12-15
+fedora	40	any	Fedora 40	2025-05-13
+fedora	39	any	Fedora 39	2024-11-26
+fedora	38	any	Fedora 38	2024-05-21
+fedora	37	any	Fedora 37	2023-12-05
+fedora	36	any	Fedora 36	2023-05-16
+fedora	35	any	Fedora 35	2022-12-13
+fedora	34	any	Fedora 34	2022-06-07
+fedora	33	any	Fedora 33	2021-11-30
+fedora	32	any	Fedora 32	2021-05-25
+fedora	31	any	Fedora 31	2020-11-24
+fedora	30	any	Fedora 30	2020-05-26
+fedora	29	any	Fedora 29	2019-11-26
+fedora	28	any	Fedora 28	2019-05-28
+fedora	27	any	Fedora 27	2018-11-30
+fedora	26	any	Fedora 26	2018-05-29
+fedora	25	any	Fedora 25	2017-12-12
+fedora	24	any	Fedora 24	2017-08-08
+fedora	23	any	Fedora 23	2016-12-20
+fedora	22	any	Fedora 22	2016-07-19
+fedora	21	any	Fedora 21	2015-12-01
+fedora	20	any	Fedora 20	2015-06-23
+fedora	19	any	Fedora 19	2015-01-06
+fedora	18	any	Fedora 18	2014-01-14
+fedora	17	any	Fedora 17	2013-07-30
+fedora	16	any	Fedora 16	2013-02-12
+fedora	15	any	Fedora 15	2012-06-26
+fedora	14	any	Fedora 14	2011-12-09
+fedora	13	any	Fedora 13	2011-06-24
+fedora	12	any	Fedora 12	2010-12-02
+fedora	11	any	Fedora 11	2010-06-25
+fedora	10	any	Fedora 10	2009-12-17
+fedora	9	any	Fedora 9	2009-07-10
+fedora	8	any	Fedora 8	2009-01-07
+fedora	7	any	Fedora 7	2008-06-13
+fedora	6	any	Fedora 6	2007-12-07
+fedora	5	any	Fedora 5	2007-07-02
+fedora	4	any	Fedora 4	2006-08-07
+fedora	3	any	Fedora 3	2006-01-16
+fedora	2	any	Fedora 2	2005-04-11
+fedora	1	any	Fedora 1	2004-09-20
+linuxmint	27	any	Linux Mint 27	2031-04-30
+linuxmint	22.3	any	Linux Mint 22.3	2029-04-30
+linuxmint	lmde7	any	Linux Mint lmde7	supported
+linuxmint	22.2	any	Linux Mint 22.2	2029-04-30
+linuxmint	22.1	any	Linux Mint 22.1	2029-04-30
+linuxmint	22	any	Linux Mint 22	2029-04-30
+linuxmint	21.3	any	Linux Mint 21.3	2027-04-30
+linuxmint	lmde6	any	Linux Mint lmde6	2026-01-01
+linuxmint	21.2	any	Linux Mint 21.2	2027-04-30
+linuxmint	21.1	any	Linux Mint 21.1	2027-04-30
+linuxmint	21	any	Linux Mint 21	2027-04-30
+linuxmint	lmde5	any	Linux Mint lmde5	2024-07-01
+linuxmint	20.3	any	Linux Mint 20.3	2025-04-30
+linuxmint	20.2	any	Linux Mint 20.2	2025-04-30
+linuxmint	20.1	any	Linux Mint 20.1	2025-04-30
+linuxmint	20	any	Linux Mint 20	2025-04-30
+linuxmint	lmde4	any	Linux Mint lmde4	2022-08-01
+linuxmint	19.3	any	Linux Mint 19.3	2023-04-01
+linuxmint	19.2	any	Linux Mint 19.2	2023-04-01
+linuxmint	19.1	any	Linux Mint 19.1	2023-04-01
+linuxmint	19	any	Linux Mint 19	2023-04-01
+linuxmint	18.3	any	Linux Mint 18.3	2021-05-03
+linuxmint	18.1	any	Linux Mint 18.1	2021-04-01

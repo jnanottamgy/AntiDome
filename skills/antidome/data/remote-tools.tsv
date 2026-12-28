@@ -1,0 +1,175 @@
+# AntiDome list: remote-tools.tsv
+# Source: https://github.com/magicsword-io/LOLRMM (selected)
+# Licence: Apache-2.0
+# Built: 2026-12-28
+# kind	name	program files
+admin	247ithelp.com	remote workforce client.exe
+admin	Action1	action1_agent.exe|action1_connector.exe|action1_remote.exe|action1_update.exe
+admin	Atera	agentpackagenetworkdiscovery.exe|agentpackagetaskscheduler.exe|atera_agent.exe|ateraagent.exe|syncrosetup.exe
+admin	baramundi Management Suite	
+admin	Basic RMM Agent	agent.exe
+admin	BlackCrypt RMM Agent	
+admin	Bluetrait	bluetrait msp agent.exe
+admin	BreezeRMM	breeze-agent.exe|breeze-backup.exe|breeze-user-helper.exe|breeze-watchdog.exe|pixoit-agent.exe
+admin	CentraStage	aemagent.exe|cagservice.exe
+admin	Comodo RMM	itsmagent.exe|rviewer.exe
+admin	ConnectWise	
+admin	Connectwise Automate	ltsvc.exe|ltsvcmon.exe|lttray.exe
+admin	Domotz	domotz pro desktop app setup*.exe|domotz pro desktop app.exe|domotz*.exe|domotz-windows*.exe|domotz.exe|domotz_bash.exe
+admin	FleetDeck.io	fleetdeck-agent.exe|fleetdeck_agent.exe|fleetdeck_agent_svc.exe|fleetdeck_commander_launcher.exe|fleetdeck_commander_svc.exe|fleetdeck_installer.exe
+admin	Gorelo RMM	gorelo.rmm.setup.exe
+admin	GxM RMM Agent	gxm.agent.exe
+admin	HeartbeatRM	agent-installer-any.exe|hbrm-updater-x64.exe|hbrm-x64.exe
+admin	ImmyBot	immyagent.exe|immybot.agent.ephemeral.exe|immyupdater.exe
+admin	Itarian	comodoremotecontrol.exe|itarianremoteaccesssetup.exe|itsmagent.exe|itsmrsp.exe|itsmservice.exe|raccess.exe|rdesktop.exe|rhost.exe|rmmservice.exe|rviewer.exe
+admin	ITSupport247	saazapsc.exe
+admin	Kabuto	kabuto.app.runner.exe
+admin	Kaseya	agentmon.exe|kaupdhlp.exe|kausrtsk.exe
+admin	Komari	komari-agent.exe|komari.exe
+admin	LANDesk	issuser.exe|landeskagentbootstrap.exe|landeskportalmanager.exe|ldinv32.exe|ldsensors.exe|softmon.exe|tmcsvc.exe
+admin	Lavawall	lavawallwin.exe
+admin	Level	level-remote-control-ffmpeg.exe|level-windows-amd64.exe|level.exe
+admin	LightRmmAgent	lightrmmagentservice.exe
+admin	LS RMM	ls rmm worker.exe|ls rmm.exe
+admin	Lunixar	lunixar.exe|lunixarremote.exe|lunixarupdater.exe
+admin	ManageEngine	dcagentservice.exe|installshield setup.exe|manageengine_remote_access_plus.exe
+admin	Mini RMM Agent	minirmmagent.exe
+admin	MSP360	cbbackupplan.exe|cloud.backup.rm.service.exe|cloud.backup.scheduler.exe|cloudracmd.exe|cloudrasd.exe|cloudraservice.exe|cloudrautilities.exe|connect.exe|online backup.exe|rmm.agent.exe
+admin	N-Able Advanced Monitoring Agent	agent_*_rw.exe|baseclient.exe|basupapp.exe|basupsrvc.exe|basupsrvccnfg.exe|basuptshelper.exe|winagent.exe
+admin	N-able N-central	agent.exe|agentmaint.exe|agentmonitor.exe|basuptshelper.exe|msp-agent-core.exe
+admin	Naverisk	agentsetup-*.exe
+admin	NetLock RMM	netlock_rmm_agent_installer.exe|netlock_rmm_user_process.exe|netlock_rmm_user_uac.exe
+admin	NetSupport Manager	client32.exe|hypersnap.exe|pcicfgui.exe|pcictlui.exe|remcmdstub.exe
+admin	Nexus RMM	nexusrmm.exe
+admin	Nezha	dashboard-windows-amd64.exe|nezha-agent.exe
+admin	NinjaRMM	ninjarmm-cli.exe|ninjarmmagent.exe|ninjarmmagentpatcher.exe
+admin	Obliance	obliance-agent.exe|obliance-tray.exe|obliance-watchdog.exe
+admin	OpenDesk RMM Agent	opendesk-rmm-agent.exe
+admin	OptiTune	otpowershell.exe|otservice.exe
+admin	Pandora RC	ehorus standalone.exe|ehorus_agent.exe
+admin	Panorama9	p9agent*.exe
+admin	PDQ Connect	pdq-connect*.exe
+admin	Pilixo	pilixo_installer*.exe
+admin	Pulseway	pcmonitormanager.exe|pcmonitorsrv.exe
+admin	Quest KACE Agent	konea.exe
+admin	RemSupp	installer.exe|remsupp.exe|remsupp_setup_x64.exe|uninstall remsupp.exe
+admin	RMMmax	rmmmaxagentservice.exe|rmmmaxagentsetup.exe
+admin	Rodex RMM	rodexagent.exe
+admin	Senso.cloud	sensoclient.exe|sensoservice.exe
+admin	Sentinel RMM	sentinel-agent.exe
+admin	ServerEye	servereye*.exe|serviceproxylocalsys.exe
+admin	SuperOps	superops.exe|superopsticket.exe
+admin	Syncro	kabuto.app.runner.exe|kabuto.installer.exe|kabuto.service.runner.exe|kabutosetup.exe|syncro.app.runner.exe|syncro.installer.exe|syncro.overmind.service.exe|syncro.service.exe|syncrolive.agent.exe|syncrolive.service.exe
+admin	SysAid	ilias.exe
+admin	Syspectr	oolocker.exe|oosyspectr.exe|syspectr.exe
+admin	Tactical RMM	tacticalrmm.exe
+admin	Tanium	taniumclient.exe|taniumcx.exe|taniumexecwrapper.exe|taniumfileinfo.exe|tpowershell.exe
+admin	TiFLUX	tiagent.exe|tiservice.exe|tiupdateservice.exe
+admin	TrustConnect	docconnect.agent.exe|trustconnectagent.exe
+admin	UniSystem RMM	unirmm.exe
+admin	Xeox	xeox-agent_*.exe|xeox-agent_x64.exe|xeox-agent_x86.exe|xeox_service_windows.exe
+admin	Zecurit	zecuritagentassetmgr.exe|zecuritagentregister.exe|zecuritagentservice.exe|zecuritagenttray.exe|zecuritagentupgrader.exe|zecuritapplicationcontrolservice.exe|zecuritcommandprocessor.exe|zecuritlivenotifier.exe|zecuritremotetools.exe|zecuritscreenreaderapp.exe|zecuritscreenreaderappui.exe|zecuritscreenreaderservice.exe
+rat	Remcos	remcos*.exe
+rat	Sorillus	sorillus launcher.exe|sorillus-launcher*.exe
+remote	Access Remote PC	
+remote	Acronis Cyber Protect	acroniscyberprotectconnectagent.exe|acroniscyberprotectconnectquickassist*.exe
+remote	AeroAdmin	aeroadmin.exe
+remote	Alpemix	alpemix.exe|alpemixservice.exe
+remote	Ammyy Admin	aa_v3.exe|ammyy_admin.exe
+remote	Any Support	manuallauncher.exe
+remote	AnyDesk	anydesk-*.exe|anydesk.exe
+remote	Anyplace Control	apc_host.exe
+remote	AnyViewer	anyviewer.exe|avcore.exe|rcclient.exe|rcservice.exe|screancap.exe
+remote	Aspia	aspia_client.exe
+remote	AweRay	aweray_remote*.exe|awesun.exe
+remote	BeamYourScreen	beamyourscreen-host.exe|beamyourscreen.exe
+remote	BeAnyWhere	basupapp.exe|basupappelev.exe|basupappsrvc.exe|basupsrvc.exe|basupsrvcupdate.exe|basupsysinf.exe|basuptshelper.exe|takecontrol.exe
+remote	BeyondTrust (Bomgar)	bomgar-pac-*.exe|bomgar-pac.exe|bomgar-rdp.exe|bomgar-scc-*.exe|bomgar-scc.exe
+remote	Chrome Remote Desktop	remoting_host.exe
+remote	ConnectWise Control	connectwisechat-customer.exe|connectwisecontrol.client.exe|screenconnect.windowsclient.exe
+remote	ControlR	controlr.agent.exe|controlr.agent.installer.exe|controlr.desktopclient.exe
+remote	CrossLoop	crossloopconnect.exe|crossloopservice.exe|winvncstub.exe
+remote	DameWare	dameware mini remote control*.exe|dameware remote support.exe|dntus*.exe|dwrcs.exe|dwrcst.exe|solarwinds-dameware-drs*.exe|solarwinds-dameware-mrc*.exe
+remote	DesktopNow	desktopnow.exe
+remote	Distant Desktop	ddsystem.exe|distant-desktop.exe
+remote	DW Service	dwagent.exe|dwaglnc.exe|dwagsvc.exe
+remote	ezHelp	ezhelpclient.exe|ezhelpclientmanager.exe|ezhelpmanager.exe
+remote	FastViewer	fastclient.exe|fastmaster.exe|fastviewer.exe
+remote	FixMe.it	fixmeit client.exe|fixmeit expert setup.exe|fixmeit unattended access setup.exe|fixmeitclient*.exe|fixmeitclient.exe|ticlientcore.exe|ticlienthelper*.exe|tiexpertcore.exe|tiexpertstandalone.exe
+remote	GetScreen	getscreen-x86.exe|getscreen.exe|getscreen.upd.exe
+remote	GoToAssist	g2ax_comm_customer.exe|g2mcomm.exe|goto assist opener.exe|goto opener.exe|gotoassist.exe
+remote	GoToAssist	gotoresolveexternalmodulehandler.exe|gotoresolvefilemanager.exe|gotoresolveloggerprocess.exe|gotoresolvenetworkchecker.exe|gotoresolveprocesschecker.exe|gotoresolvequickview.exe|gotoresolveregistryeditor.exe|gotoresolveremotecontrol.exe|gotoresolveservice.exe|gotoresolveservicemanager.exe|gotoresolveterminal.exe|gotoresolvetools32.exe|gotoresolvetools64.exe|gotoresolveui.exe|gotoresolveunattended.exe|gotoresolveunattendedremover.exe|gotoresolveunattendedui.exe
+remote	GotoHTTP	gotohttp*.exe|gotohttp.exe|gotohttp_x64.exe
+remote	GoToMyPC	g2comm.exe|g2file*.exe|g2fileh.exe|g2host.exe|g2m_download.exe|g2mainh.exe|g2mchat.exe|g2mcodecinstextractor.exe|g2mcomm.exe|g2mcoreinstextractor.exe|g2mfeedback.exe|g2mhost.exe|g2minstaller.exe|g2minstallerextractor.exe|g2minsthigh.exe|g2mlauncher.exe|g2mmatchmaking.exe|g2mmaterials.exe|g2mpolling.exe|g2mqanda.exe|g2mrecorder.exe|g2mscrutil64.exe|g2msessioncontrol.exe|g2mstart.exe|g2mtesting.exe|g2mtranscoder.exe|g2mui.exe|g2muninstall.exe|g2mupload.exe|g2mvideoconference.exe|g2mview.exe|g2printh.exe|g2quick.exe|g2svc.exe|g2tray.exe|gopcsrv.exe|gotoscrutils.exe
+remote	HelpU	helpu_install.exe|helpumanager.exe|helpuupdater.exe
+remote	HelpWire	helpwire quick.exe|helpwire.exe
+remote	HopToDesk	hoptodesk-standalone.exe|hoptodesk.exe
+remote	I'm InTouch	i'm intouch go installer.exe|intouch.exe
+remote	Instant Housecall	hsloader.exe|ihcserver.exe|instanthousecall.exe
+remote	IntelliAdmin Remote Control	agent32.exe|agent64.exe|agent_setup_5.exe|iadmin.exe|intelliadmin.exe
+remote	Iperius Remote	iperius.exe|iperiusremote.exe
+remote	ISL Light	islalwaysonmonitor.exe|isllight.exe|isllightservice.exe
+remote	ISL Online	islalwaysonmonitor.exe|isllight.exe|isllightclient.exe|isllightservice.exe
+remote	Jump Desktop	jumpclient.exe|jumpconnect.exe|jumpdesktop.exe|jumpservice.exe|jumpupdater.exe
+remote	KHelpDesk	khelpdesk.exe
+remote	Laplink Everywhere	laplink-everywhere-setup*.exe|laplink.exe|laplinkeverywhere.exe|llrcservice.exe|oosysagent.exe|serverproxyservice.exe
+remote	LiteManager	lmnoipserver.exe|romfusclient.exe|romserver.exe|romviewer.exe
+remote	LogMeIn	lmiguardiansvc.exe|lmiignition.exe|logmein.exe|logmeinsystray.exe
+remote	LogMeIn rescue	lmi_rescue.exe|lmi_rescue_srv.exe|support-logmeinrescue*.exe|support-logmeinrescue.exe
+remote	MeshCentral	meshagent*.exe|meshagent.exe|meshcentral*.exe
+remote	Mikogo	mikogo-screen-service.exe|mikogo-service.exe|mikogo-starter.exe|mikogo.exe|mikogolauncher.exe
+remote	MioNet	mionet.exe|mionetmanager.exe
+remote	Netviewer	netviewer*.exe|netviewer.exe
+remote	NoMachine	nomachine*.exe|nxservice*.exe
+remote	NTR Remote	ntrsupportpro_en.exe
+remote	Parsec	parsecd.exe|pservice.exe
+remote	pcAnywhere	awhost32.exe|awrem32.exe|pcaquickconnect.exe|winaw32.exe
+remote	PChelpware	pchelpware_viewer.exe
+remote	Pcvisit	pcvisit-easysupport.exe|pcvisit.exe|pcvisit_client.exe|pcvisit_service_client.exe
+remote	RAdmin	radmin.exe|rserver3.exe
+remote	rdpwrap	rdpcheck.exe|rdpconf.exe|rdpwinst.exe
+remote	RealVNC	
+remote	Remobo	remobo.exe|remobo_client.exe|remobo_tracker.exe
+remote	Remote Manipulator System	rfusclient.exe|rutserv.exe
+remote	RemoteCall	agentu.exe|raautoup.exe|rcengmgru.exe|rcmgrsvc.exe|rcstartsupport.exe|remotesupportplayeru.exe|rxstartsupport.exe
+remote	Remotely	remotely_agent.exe|remotely_desktop.exe
+remote	RemotePass	remotepass-access.exe|rpaccess.exe|rpwhostscr.exe
+remote	RemotePC	remotepc.exe|remotepchost.exe|remotepcservice.exe|rpcsuite.exe
+remote	RemoteUtilities	rutserv.exe|rutview.exe
+remote	RemoteView	remoteview.exe|rvagent.exe|rvagtray.exe
+remote	Rocket Remote Desktop	rdconsole.exe|rocketremotedesktop_setup.exe
+remote	RuDesktop	rudesktop*.exe
+remote	RustDesk	rustdesk*.exe|rustdesk.exe
+remote	ScreenConnect	connectwise*.exe|connectwisecontrol*.exe|remote workforce client.exe|screenconnect*.exe|screenconnect.clientservice.exe|screenconnect.windowsclient.exe
+remote	ScreenMeet	screenmeet.support.exe|screenmeetsupport.exe
+remote	Seetrol	seetrolcenter.exe|seetrolclient.exe|seetrolmyservice.exe|seetrolremote.exe|seetrolsetting.exe
+remote	SetMe PRO	setme_client.exe|tinunattendedmodule.exe
+remote	ShowMyPC	showmypc*.exe|showmypc.exe|smpcsetup.exe
+remote	SimpleHelp	remote access.exe|simplegatewayservice.exe|simplehelpcustomer.exe|simpleservice.exe|spsrv.exe|vhost.exe|windowslauncher.exe
+remote	Splashtop	strwinclt.exe
+remote	SunLogin	orayremoteservice.exe|orayremoteshell.exe|sunlogin*.exe
+remote	Supremo	supremo.exe|supremohelper.exe|supremoservice.exe|supremosystem.exe
+remote	TeamViewer	teamviewer.exe|teamviewer_desktop.exe|teamviewer_service.exe
+remote	TigerVNC	tigervnc*.exe|tvnserver.exe|winvnc4.exe
+remote	TightVNC	tightvncviewerportable*.exe|tvnserver.exe|tvnviewer.exe
+remote	ToDesk	todesk.exe|todesk_service.exe|todesk_setup.exe
+remote	TurboMeeting	pcstarter.exe|turbomeeting.exe|turbomeetingstarter.exe
+remote	Ultra VNC	uvnc_launch.exe|vncviewer.exe|winvnc.exe
+remote	UltraViewer	ultraviewer.exe|ultraviewer_desktop.exe|ultraviewer_service.exe
+remote	VNC	vncserver.exe|vncserverui.exe|vncviewer.exe|winvnc*.exe|winvnc.exe|winvncsc.exe|winwvc.exe
+remote	Weezo	weezo setup*.exe|weezo.exe|weezohttpd.exe
+remote	Zoho Assist	connect.exe|toolsiq.exe|za_access.exe|za_connect.exe|zaservice.exe|zmagent.exe|zohomeeting.exe|zohotray.exe|zohours.exe|zohoursservice.exe
+tool	PSEXEC (Clone)	csexec.exe|paexec-*.exe|paexec.exe|remcom.exe|remcomsvc.exe|xcmdsvc.exe
+tunnel	CloudFlare Tunnel	cloudflared.exe
+tunnel	LocalXpose	loclx.exe
+tunnel	ngrok	ngrok.exe
+tunnel	ProxiPort	proxiport.exe
+tunnel	rdp2tcp	rdp2tcp.exe
+tunnel	Remote.it	remote-it-installer.exe|remote.it.exe|remoteit.exe
+tunnel	RPort	rport.exe
+watch	Controlio	wecliboardlistener.exe|weinstsvc.exe|wemonc.exe|weprtct.exe|wesvc.exe
+watch	KickIdler	
+watch	Net Monitor for Employees	nmep_agtconfig.exe|nmep_ctrlagent.exe|nmep_ctrlagentsvc.exe|winpty-agent.exe|winpty-agent64.exe
+watch	Ping32	nsecds.exe|nsecrts.exe
+watch	SpyAnywhere	sysdiag.exe
+watch	Teramind	teramind-remover.exe|teramind.remover.exe|teramind.setup.remover.exe|teramind.setup.ui.exe|teramind.setup.uiarm.exe|teramind.setup.updater.exe|tmagentsvc.exe|update-shim.exe

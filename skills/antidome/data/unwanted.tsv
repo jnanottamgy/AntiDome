@@ -1,0 +1,11 @@
+# AntiDome list: kinds of program people usually don't want
+# Written for AntiDome (MIT)
+# Matches a program's own name. Matching says what TYPE of program it is, not that it is malware
+# kind	pattern	what to say
+miner	xmrig|xmr-stak|nicehash|phoenixminer|lolminer|nbminer|gminer|nanominer|teamredminer|cpuminer|srbminer|unmineable|cudo miner|kryptex|t-rex miner	Mines cryptocurrency using your PC and your electricity. Fine if you set it up. A sign of infection if you didn't
+crack	kmspico|kms[-_ ]?auto|autokms|kms[-_ ]?vl[-_ ]?all|heu[-_ ]?kms|kms ?activator|re-?loader activator|removewat|windows loader by|kmseldi	A tool that activates Windows or Office without a licence. These are one of the most common ways malware gets in
+sharing	honeygain|pawns\.app|iproyal pawns|earnapp|packetstream|peer2profit|traffmonetizer|repocket|proxyrack|infatica|globalhop	Lets strangers use your internet connection, so their traffic looks like yours. Fine if you signed up. Malware also installs these quietly
+watching	spyrix|refog|kidlogger|ardamax|keylogger|spyagent|webwatcher|flexispy|mspy|hoverwatch|kgb spy|spytech|veriato|interguard|cocospy|ikeymonitor	Records what someone does on this PC
+updater	driver ?(updater|booster|easy|pack|genius|fix|reviver|support|update|hub|max|talent|toolkit|restore)|slimdrivers|smart driver care	Driver updaters aren't needed. Windows Update and the maker's site give the right drivers for free, and a wrong driver can break a PC
+cleaner	registry (cleaner|booster|mechanic|reviver|repair|fix|first aid)|regclean|pc ?(optimizer|cleaner|speed ?up|accelerat|repair|tuneup)|advanced systemcare|speedupmypc	Clean-up and speed-up programs like this aren't needed. Windows does the safe parts itself, and cleaning the registry can break things
+bundled	onelaunch|wave browser|wavesor|web ?companion|bytefence|segurazo|santivirus|search protect|conduit|ask toolbar|babylon toolbar|mywebsearch|mindspark|webdiscover|pc app store|browser assistant|epibrowser|onestart|dealply|superfish|wajam|yontoo|funmoods|delta toolbar|iminent|sweetim|sweetpacks|vosteran	Often arrives bundled with other downloads. Keep it only if you chose it

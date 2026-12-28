@@ -1,0 +1,19 @@
+# AntiDome list: apps.tsv
+# Source: https://github.com/cisagov/kev-data, makers' notes, https://endoflife.date
+# Licence: CC0-1.0, MIT
+# Built: 2026-12-28
+# name pattern	name	attacked below	flaw	safe from	where
+^winrar	WinRAR	7.13	CVE-2025-8088	7.23	rarlab.com
+^7-zip	7-Zip	24.09	CVE-2025-0411	25.01	7-zip.org
+^notepad\+\+	Notepad++	8.8.9	CVE-2025-15556	8.9.6.4	notepad-plus-plus.org
+^adobe acrobat( reader)?( dc)?( \(64-bit\))?$	Adobe Acrobat or Reader	26.001.21411	CVE-2026-34621	26.001.21411	Help menu, Check for updates
+^wps office	WPS Office	12.2.0.16412	CVE-2024-7262	12.2.0.17153	wps.com
+^adobe flash player	Adobe Flash Player	gone	CVE-2014-0502	gone	
+^adobe shockwave	Adobe Shockwave Player	gone		gone	
+^microsoft silverlight	Microsoft Silverlight	gone	CVE-2016-0034	gone	
+^quicktime	Apple QuickTime for Windows	gone		gone	
+^java(\(tm\))? (se )?[67]( |$)	An old version of Java	gone	CVE-2013-2423	gone	
+^microsoft office .*20(03|07|10|13|16|19|21)( |$)	A version of Office that no longer gets fixes	gone		gone	
+^google chrome$	Google Chrome			157.0	Help menu, About Google Chrome
+^microsoft edge$	Microsoft Edge			157.0	Help menu, About Microsoft Edge
+^mozilla firefox( \(x(64|86) [a-z-]+\))?$	Mozilla Firefox			160.0	Help menu, About Firefox
