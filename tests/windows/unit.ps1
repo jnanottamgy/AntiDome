@@ -40,6 +40,14 @@ if ($env:OS -eq 'Windows_NT') {   # Every command must come from a helper module
     Set-Content $check "`$PSModuleAutoLoadingPreference = 'None'", "function Use $(@(Get-Command Use)[0].ScriptBlock.Ast.Body.Extent.Text -replace '^\{', '{ param([string[]]$Modules)')", "Use $uses", "'$($names -join ',')' -split ',' | Where-Object { '$($own -join ',')' -split ',' -notcontains `$_ -and -not (Get-Command `$_ -ErrorAction SilentlyContinue) }"
     Check 'every command comes from a module loaded by its full path' ((& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $check) -join ',') $(if ($PSVersionTable.PSVersion.Major -ge 6) { 'Checkpoint-Computer' } else { '' })
 }
+# ---- what "look" leaves out
+$theirs = @{ status = 'Valid'; signer = 'Microsoft Windows'; windows = $true }
+foreach ($e in @(
+        @($false, 'robocopy.exe C:\Users\maya\Documents \\files.example.test\in /mir', 'a scheduled task starts it: "\Copy"', 'C:\Windows\System32\robocopy.exe'), @($false, 'powershell.exe -c iwr http://example.test', 'a scheduled task starts it: "\Microsoft\Windows\x"', 'C:\Windows\System32\powershell.exe')
+        @($false, '"C:\Users\maya\AppData\Local\Pdf\msedge.exe"', 'a scheduled task starts it: "\Pdf"', 'C:\Users\maya\AppData\Local\Pdf\msedge.exe'), @($true, 'C:\Windows\System32\ie4uinit.exe -UserConfig', 'runs the first time each user logs in', 'C:\Windows\System32\ie4uinit.exe')
+        @($true, '"C:\Windows\System32\SecurityHealthSystray.exe"', 'starts every time you log in', 'C:\Windows\System32\SecurityHealthSystray.exe'), @($true, '"C:\Program Files\Windows Media Player\wmpnetwk.exe"', 'runs as a Windows service: "WMP"', 'C:\Program Files\Windows Media Player\wmpnetwk.exe')
+    )) { Check "look leaves out: $($e[1])" (Test-Ordinary $e[3] @{ line = $e[1]; say = $e[2] } $theirs) $e[0] }
+Check 'look never leaves out what is not signed' (Test-Ordinary 'C:\Program Files\x\y.exe' @{ line = 'C:\Program Files\x\y.exe'; say = 'runs as a Windows service' } @{ status = 'NotSigned'; signer = '' }) $false
 # ---- working with many threads
 Check 'many threads give every answer' ((Invoke-Many @(1..50) { param($list, $add) foreach ($x in $list) { $x + $add } } @(5) | Measure-Object -Sum).Sum) 1525
 # ---- what "look" and "read" show

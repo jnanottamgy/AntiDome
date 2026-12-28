@@ -112,6 +112,12 @@ function Add-Start([string]$Say, [string]$Line, [hashtable]$Do, [int]$Points = 0
     $Started[$key].signs += $found; $Started[$key].links += @{ say = $Say; line = $Line; do = $Do }
 }
 
+# Microsoft's own parts, started the way Microsoft set them up, are nothing to judge
+function Test-Ordinary([string]$Key, $Link, $Sig) {
+    if (-not ($Sig.windows -or ($Sig.status -eq 'Valid' -and $Sig.signer -like 'Microsoft*'))) { return $false }
+    if ($Link.line -match '(?i)\\users\\|appdata|\\temp|://|\\\\\w') { return $false }   # but not when they are told to do something with the user's files or the internet
+    $Link.say -match 'Windows service|\\Microsoft\\|first time each user' -or $Key -match '^[a-zA-Z]:\\Program Files( \(x86\))?\\' -or $Link.line.Trim().Trim('"') -eq $Key
+}
 function Find-Startup {
     $script:FullRights = @(); $Started.Clear()
     $cv = 'SOFTWARE\Microsoft\Windows\CurrentVersion'; $wow = 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion'
@@ -237,8 +243,8 @@ function Find-Startup {
     foreach ($key in @($Started.Keys)) {
         $x = $Started[$key]; $isFile = $key -notlike 'command: *'
         # For "look": everything except what Windows itself brought
-        $sig = if ($isFile) { Get-Signature $key } else { @{ signer = '' } }; $theirs = $sig.windows -or ($sig.status -eq 'Valid' -and $sig.signer -like 'Microsoft*')
-        foreach ($l in $x.links) { if ($State.starts.Count -lt 150 -and (-not $isFile -or [IO.File]::Exists($key)) -and -not ($theirs -and $l.line -notmatch '(?i)\\users\\|appdata|\\temp|://|\\\\\w' -and ($l.say -match 'Windows service|\\Microsoft\\|first time each user' -or $key -match '^[a-zA-Z]:\\Program Files( \(x86\))?\\' -or $l.line.Trim().Trim('"') -eq $key)) -and ($isFile -or $l.say -notmatch 'service .* fails' -or $l.line -match '[\\/]')) { $State.starts += @{ key = $key; say = $l.say; line = $l.line; do = $l.do; maker = $(if ($sig.status -eq 'Valid') { $sig.signer } else { '' }); at = $(if ($isFile) { [IO.File]::GetCreationTimeUtc($key).Ticks } else { 0 }) } } }
+        $sig = if ($isFile) { Get-Signature $key } else { @{ signer = '' } }
+        foreach ($l in $x.links) { if ($State.starts.Count -lt 150 -and (-not $isFile -or [IO.File]::Exists($key)) -and -not (Test-Ordinary $key $l $sig) -and ($isFile -or $l.say -notmatch 'service .* fails' -or $l.line -match '[\\/]')) { $State.starts += @{ key = $key; say = $l.say; line = $l.line; do = $l.do; maker = $(if ($sig.status -eq 'Valid') { $sig.signer } else { '' }); at = $(if ($isFile) { [IO.File]::GetCreationTimeUtc($key).Ticks } else { 0 }) } } }
         if ($isFile -and -not [IO.File]::Exists($key)) {
             if (-not $x.signs) { $gone += @($x.links | Where-Object { $_.do.type -in 'reg-remove', 'task-off' -and $_.line -notmatch '(?i)windowsapps|%' }); continue }
         }
