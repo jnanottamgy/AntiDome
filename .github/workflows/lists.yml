@@ -1,0 +1,38 @@
+name: refresh lists
+# Once a week: fetch the newest threat lists, rebuild ours, and keep them only if every test still passes.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the sources
+        run: |
+          mkdir -p "$RUNNER_TEMP/src" && cd "$RUNNER_TEMP/src"
+          get() { git clone -q --depth 1 --filter=blob:none --no-checkout "https://github.com/$1" "$2" && git -C "$2" sparse-checkout set --no-cone $3 && git -C "$2" checkout -q; }
+          set -f
+          get magicsword-io/LOLDrivers loldrivers '/yaml/'
+          get magicsword-io/LOLRMM lolrmm '/yaml/'
+          get toborrm9/malicious_extension_sentry malicious_extension_sentry '/Malicious-Extensions.csv'
+          get endoflife-date/endoflife.date endoflife.date '/products/*.md'
+      - name: Rebuild
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
+          python3 tools/lists.py "$RUNNER_TEMP/src"
+          git diff --stat
+      - name: Test
+        run: |
+          pwsh -NoProfile -File tests/windows/unit.ps1
+          bash tests/unix/run.sh --quick
+      - name: Keep
+        run: |
+          git diff --quiet -I '^# Built:' && { echo 'Nothing new this week.'; exit 0; }
+          git config user.name jnanottamgy
+          git config user.email 192404215+jnanottamgy@users.noreply.github.com
+          git commit -q -am "Refresh threat lists" && git push
