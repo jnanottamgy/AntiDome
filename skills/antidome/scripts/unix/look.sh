@@ -32,7 +32,7 @@ part() { # HEADING MAX [LONGEST LINE] : prints a list if there is anything in it
 # The lines of a settings file or script that say where something goes or what it runs. Parts are joined with \001
 TELLING='https?://|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]|proxy|forward|redirect|delete|curl|wget|base64|rclone|exec|shell|macro|unattended|always|never|instead|account|iban|silent|safebrowsing|index-url|registry *=|"(command|path|url)"|host(name)? *[=:]|on(calendar|bootsec|unitactivesec)=|0\.0\.0\.0|guest|anonymous|whitelist|insecure|strict|verify|disable|permit|trust|auth|token|passw|allow'
 telling() { # FILE LINES
-  [ -r "$1" ] && LC_ALL=C grep -Iq . "$1" 2>/dev/null || return 0
+  [ -f "$1" ] && [ -r "$1" ] && LC_ALL=C grep -Iq . "$1" 2>/dev/null || return 0
   head -c 200000 "$1" 2>/dev/null | LC_ALL=C grep -aEv '^[[:space:]]*(#|//|<\?xml|<!DOCTYPE|\[[^]"/]*\]$|$)|schemas?\.|www\.w3\.org|openoffice\.org/200|json\.schemastore' | sed 's/^[[:space:]]*//' >"$WORK/lines"
   { LC_ALL=C grep -aEi -- "$TELLING" "$WORK/lines" || { [ "$(wc -l <"$WORK/lines")" -le 8 ] && cat "$WORK/lines"; }; } | cut -c1-300 | head -"${2:-4}" | tr '\n' '\001'   # a very short file tells its own story
 }
@@ -215,6 +215,7 @@ read_path() {
   if [ -d "$f" ]; then
     echo "FOLDER $(quote "$f"), $(find "$f" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' ') things inside, newest first:"
     LC_ALL=C ls -lAt "$f" 2>/dev/null | awk 'NR > 1 { s = substr($1, 1, 1); d = $6 " " $7 " " $8; size = $5; for (i = 1; i <= 8; i++) sub(/^[^ ]+ +/, ""); print d ", " (s == "d" ? "folder" : size " bytes") (s == "l" ? ", link" : "") ": " $0 }' | head -60 | clean_many 150 | sed 's/^/| /'
+  elif [ ! -f "$f" ]; then echo "$(quote "$f") is not an ordinary file, so AntiDome does not open it."   # some would keep a reader waiting for ever
   elif printf '%s' "${f##*/}" | lower | LC_ALL=C grep -Eq "$PASSWORD_LIST"; then echo "$(quote "$f") looks like a list of passwords. AntiDome does not open it, and neither should you."; return
   else
     echo "FILE $(quote "$f"), $(wc -c <"$f" | tr -d ' ') bytes, changed $(day_of "$f"), vouched for by: $(clean "$(vouch "$f")" 60)"
