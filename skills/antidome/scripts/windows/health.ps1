@@ -9,7 +9,7 @@ $DeviceProblem = @{
     48 = 'has a driver Windows blocked because it causes trouble'; 50 = 'is not working properly'; 52 = 'has a driver Windows cannot verify'
 }
 
-function Get-Events([hashtable]$Filter, [int]$Days = 30, [int]$Max = 200) { try { @(Get-WinEvent -FilterHashtable ($Filter + @{ StartTime = (Get-Date).AddDays(-$Days) }) -MaxEvents $Max -ErrorAction Stop) } catch { @() } }
+function Get-Events([hashtable]$Filter, [int]$Days = 30, [int]$Max = 200) { Use Microsoft.PowerShell.Diagnostics; try { @(Get-WinEvent -FilterHashtable ($Filter + @{ StartTime = (Get-Date).AddDays(-$Days) }) -MaxEvents $Max -ErrorAction Stop) } catch { @() } }
 
 # Fingerprints driver files and compares them with the list of known dangerous ones.
 function Compare-Drivers([string[]]$Paths) {
@@ -55,6 +55,7 @@ function Test-Drivers {
 # ---------------------------------------------------------------- hardware
 
 function Test-Hardware {
+    Use Storage
     $sick = @(Get-PhysicalDisk | Where-Object { "$($_.HealthStatus)" -in 'Warning', 'Unhealthy' }); $wear = @()
     if ($IsAdmin) { foreach ($d in @(Get-PhysicalDisk)) { $r = $d | Get-StorageReliabilityCounter; if ($r.Wear -ge 90) { $wear += "$($d.FriendlyName): $($r.Wear)% worn" }; if ($r.ReadErrorsUncorrected -gt 0) { $wear += "$($d.FriendlyName): $($r.ReadErrorsUncorrected) places it can no longer read" } } } else { Add-Gap 'Disk wear' 'needs admin rights' }
     $errors = @(Get-Events @{ LogName = 'System'; ProviderName = 'disk'; Id = 7, 11, 51, 153 })
@@ -76,6 +77,7 @@ function Test-Hardware {
 # ---------------------------------------------------------------- speed
 
 function Test-Speed {
+    Use Storage
     # Two looks at every program, some time apart, show who is really busy. No guessing from one moment.
     $a = $script:FirstSnapshot; if (-not $a) { $a = @{ at = $Clock.Elapsed.TotalSeconds; list = @(Get-CimInstance Win32_Process) } }
     if ($Clock.Elapsed.TotalSeconds - $a.at -lt 6) { Start-Sleep -Seconds 6 }

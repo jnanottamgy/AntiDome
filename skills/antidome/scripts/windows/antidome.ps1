@@ -1,8 +1,10 @@
 # AntiDome engine for Windows. Plain PowerShell: nothing to install, nothing hidden.
 #
 #   antidome.ps1 scan       look for about 90 seconds and report. Run it again to carry on
+#   antidome.ps1 look       everything here that did not come with Windows, to judge with common sense
+#   antidome.ps1 read PATH  a safe look inside any file or folder
 #   antidome.ps1 show 3     the evidence behind item 3
-#   antidome.ps1 fix 3      what would change. --yes does it, --leave keeps it and stops asking
+#   antidome.ps1 fix 3      what would change. --yes does it, --leave keeps it and stops asking. Also: fix PATH
 #   antidome.ps1 undo 3     put it back
 #   Show, fix and undo take several numbers at once: fix 3 5 8 --yes
 #
@@ -13,6 +15,15 @@ $Version = '1.0.0'
 $Clock = [Diagnostics.Stopwatch]::StartNew()
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+
+# Helper modules are loaded by their full path, only from Windows and PowerShell themselves. Left alone, PowerShell also searches
+# the user's own folder, and malware can put a fake one there.
+$PSModuleAutoLoadingPreference = 'None'
+$env:PSModulePath = "$PSHOME\Modules;$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
+function Use([string[]]$Modules) {
+    foreach ($m in $Modules) { if (-not (Get-Module $m)) { foreach ($d in "$PSHOME\Modules", "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules") { if ([IO.File]::Exists("$d\$m\$m.psd1")) { Import-Module "$d\$m\$m.psd1"; break } } } }
+}
+Use Microsoft.PowerShell.Utility, Microsoft.PowerShell.Management, Microsoft.PowerShell.Security, CimCmdlets
 try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
 
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
@@ -26,16 +37,14 @@ if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSyste
     exit $LASTEXITCODE
 }
 
-# Load helper modules only from Windows and PowerShell themselves. The user's own folder comes first otherwise, and malware can put a fake one there.
-$env:PSModulePath = (@("$PSHOME\Modules", "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules") | Select-Object -Unique) -join ';'
-
 # ---------------------------------------------------------------- what was asked
 
-$Command = 'scan'; $Items = @(); $Seconds = 90; $Yes = $false; $Leave = $false; $Fresh = $false; $AskAdmin = $false; $HomeDir = $env:ANTIDOME_HOME
+$Command = 'scan'; $Items = @(); $Target = ''; $Seconds = 90; $Yes = $false; $Leave = $false; $Fresh = $false; $AskAdmin = $false; $HomeDir = $env:ANTIDOME_HOME
 $words = @($args | ForEach-Object { [string]$_ })
 for ($i = 0; $i -lt $words.Count; $i++) {
     switch -Regex ($words[$i]) {
-        '^(scan|show|fix|undo|help)$' { $Command = $_.ToLower(); break }
+        '^(scan|look|show|fix|undo|help)$' { $Command = $_.ToLower(); break }
+        '^read$' { $Command = 'read'; $Target = @($words | Select-Object -Skip ($i + 1)) -join ' '; $i = $words.Count; break }
         '^#?(\d+)$' { $Items += [int]$Matches[1]; break }
         '^--?yes$' { $Yes = $true; break }
         '^--?leave$' { $Leave = $true; break }
@@ -43,10 +52,11 @@ for ($i = 0; $i -lt $words.Count; $i++) {
         '^--?admin$' { $AskAdmin = $true; break }
         '^--?seconds$' { $i++; $Seconds = [Math]::Max(15, [int]$words[$i]); break }
         '^--?home$' { $i++; $HomeDir = $words[$i]; break }
-        default { "I don't know '$($words[$i])'. Use: scan, show N, fix N [--yes | --leave], undo N."; exit 2 }
+        '^(~|[a-zA-Z]:)[\\/]' { $Target = $words[$i]; break }
+        default { "I don't know '$($words[$i])'. Use: scan, look, read PATH, show N, fix N [--yes | --leave], undo N."; exit 2 }
     }
 }
-if ($Command -eq 'help') { Get-Content -LiteralPath $PSCommandPath -TotalCount 12 | ForEach-Object { $_ -replace '^# ?', '' }; exit 0 }
+if ($Command -eq 'help') { Get-Content -LiteralPath $PSCommandPath -TotalCount 14 | ForEach-Object { $_ -replace '^# ?', '' }; exit 0 }
 
 # ---------------------------------------------------------------- small helpers
 
@@ -81,7 +91,8 @@ function Get-SubKeys([string]$Key) {
 function Invoke-Many([object[]]$Items, [scriptblock]$Script, [object[]]$With = @(), [int]$Threads = 8, [double]$Within = 60) {
     if (-not $Items) { return }
     $n = [Math]::Min($Threads, $Items.Count)
-    $pool = [RunspaceFactory]::CreateRunspacePool(1, $n); $pool.Open()
+    $with = [Management.Automation.Runspaces.InitialSessionState]::CreateDefault(); $with.Variables.Add((New-Object Management.Automation.Runspaces.SessionStateVariableEntry 'PSModuleAutoLoadingPreference', 'None', ''))
+    $pool = [RunspaceFactory]::CreateRunspacePool(1, $n, $with, $Host); $pool.Open()
     $jobs = for ($t = 0; $t -lt $n; $t++) {
         $mine = @(for ($k = $t; $k -lt $Items.Count; $k += $n) { $Items[$k] })
         $ps = [PowerShell]::Create(); $ps.RunspacePool = $pool
@@ -259,6 +270,7 @@ Write-Time 'main file read'
 . (Join-Path $Here 'loopholes.ps1')
 . (Join-Path $Here 'health.ps1')
 . (Join-Path $Here 'fix.ps1')
+. (Join-Path $Here 'look.ps1')
 
 # ---------------------------------------------------------------- the scan
 
@@ -289,7 +301,7 @@ function Start-Scan {
         # A new scan starts from nothing. Only the item numbers, what the user wants left alone and what can be undone are kept.
         $script:State = @{
             format = 1; next = $State.next; numbers = $State.numbers; left = $State.left; actions = $State.actions; before = $before; started = Now; finished = 0; first = 0; step = 0; machine = Get-Machine
-            findings = @{}; suspects = @{}; good = @(); gaps = @{}; checked = @{}; queue = @(); todo = @(); walked = @(); files = 0; programs = 0; bytes = 0; shut = 0; drivers = 0
+            findings = @{}; others = @{}; starts = @(); programsNow = @(); addons = @(); fresh = @(); logs = @(); suspects = @{}; good = @(); gaps = @{}; checked = @{}; queue = @(); todo = @(); walked = @(); files = 0; programs = 0; bytes = 0; shut = 0; drivers = 0
         }
     }
     Write-Time 'PC looked up'; $State.admin = $IsAdmin; Import-Rules; Write-Time 'rules read'
@@ -363,12 +375,19 @@ if ($Command -eq 'scan') {
         $report; Write-Time 'end'
     }
 }
+elseif ($Command -eq 'look') { $ErrorActionPreference = 'SilentlyContinue'; Use Microsoft.PowerShell.Diagnostics; Write-Look; $ErrorActionPreference = 'Stop'; Save-State }
+elseif ($Command -eq 'read') { $ErrorActionPreference = 'SilentlyContinue'; Read-Anything $Target; Save-Seen }
 else {
+    if (-not $State.others) { $State.others = @{} }
+    if ($Target -and $Command -ne 'undo') {   # a file that has no number yet gets one
+        $Target = ($Target -replace '^~', $env:USERPROFILE).Replace('/', '\').TrimEnd('\')
+        if (Test-Path -LiteralPath $Target) { $Items += Get-FileOffer $Target; Save-State } else { "There is nothing at $(Quote $Target)."; $Lock.Close(); exit 1 }
+    }
     if (-not $Items) { "Which one? For example: $Command 3" }
     $NeedAdmin = @(); $first = $true
     foreach ($Item in $Items) {
         if (-not $first) { '' }; $first = $false
-        $entry = $State.findings.GetEnumerator() | Where-Object { $_.Value.n -eq $Item } | Select-Object -First 1
+        $entry = @($State.findings.GetEnumerator()) + @($State.others.GetEnumerator()) | Where-Object { $_.Value.n -eq $Item } | Select-Object -First 1
         if ($Command -eq 'undo') { Undo-Fix $Item }
         elseif (-not $entry) { "There is no open item $Item. Run scan to see the list." }
         elseif ($Command -eq 'show') { Show-Finding $entry.Value }

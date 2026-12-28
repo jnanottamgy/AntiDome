@@ -4,7 +4,7 @@
 # Lines in settings files are switched off with a "# AntiDome:" in front, so anyone can see what happened.
 
 VAULT=${STATE:?}/quarantine
-field() { awk -F'\t' -v n="$1" -v c="$2" '$2 == n { print $c; exit }' "$STATE/findings"; }
+field() { awk -F'\t' -v n="$1" -v c="$2" '$2 == n { print $c; exit }' "$STATE/findings" "$STATE/others"; }
 steps_of() { unpack "$(field "$1" 8)" | grep .; }
 mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1" 2>/dev/null; }
 cron() { if [ -n "$PERSON" ]; then crontab -u "$PERSON" "$@"; else crontab "$@"; fi; }
@@ -147,11 +147,11 @@ do_fix() {
     i=$(step_text "$s")
     if back=$(do_step "$s" 2>"$WORK/err"); then echo "  done: $i"; { pack "$back"; echo; cat "$WORK/back"; } >"$WORK/back2"; cat "$WORK/back2" >"$WORK/back"; else bad=$((bad + 1)); echo "  FAILED: $i. $(cat "$WORK/err")"; fi
   done <<<"$steps"
-  printf '%s\t%s\topen\t%s\t%s\n' "$n" "$(now)" "$(sed 's/ /%20/g' "$WORK/back" | paste -sd' ' -)" "$(pack "$(awk -F'\t' -v n="$n" '$2 == n' "$STATE/findings")")" >>"$STATE/actions"
+  printf '%s\t%s\topen\t%s\t%s\n' "$n" "$(now)" "$(sed 's/ /%20/g' "$WORK/back" | paste -sd' ' -)" "$(pack "$(awk -F'\t' -v n="$n" '$2 == n { print; exit }' "$STATE/findings" "$STATE/others")")" >>"$STATE/actions"
   # Prove it: look again at every part of this item.
   while IFS= read -r s; do still_there "$s" && bad=$((bad + 1)); done <<<"$steps"
   if [ $bad -gt 0 ]; then echo "NOT FIXED COMPLETELY: item $n. $bad part(s) are still there. Tell the user, and don't call this clean."; return; fi
-  for f in findings signs links; do awk -F'\t' -v k="$id" '$1 != k' "$STATE/$f" >"$WORK/f"; cat "$WORK/f" >"$STATE/$f"; done
+  for f in findings others signs links; do K=$id awk -F'\t' '$1 != ENVIRON["K"]' "$STATE/$f" >"$WORK/f"; cat "$WORK/f" >"$STATE/$f"; done
   echo "FIXED and checked: item $n, $title."
 }
 
@@ -176,6 +176,7 @@ undo_fix() {
 show_finding() {
   local n=$1 id what f who how line
   id=$(field "$n" 1) what=$(unpack "$(field "$n" 5)") f=$(unpack "$id")
+  [ "$(field "$n" 3)" != 'Not judged' ] || { echo "ITEM $n: $(field "$n" 4)."; printf '%s\n' "$(field "$n" 6)" | grep . | sed 's/^/how it runs: /'; if [ -e "$f" ]; then read_path "$f"; else echo "what: $(quote "$what" 400)"; fi; return; }
   echo "ITEM $n: $(field "$n" 3 | tr '[:lower:]' '[:upper:]'). $(field "$n" 4)"
   [ -n "$what" ] && echo "what: $(quote "$what" 400)"
   echo 'why:'; field "$n" 6 | awk '{ gsub(/; /, "\n  - "); print "  - " $0 }'

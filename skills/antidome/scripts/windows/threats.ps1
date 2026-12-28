@@ -233,9 +233,12 @@ function Find-Startup {
     # Now look at everything that was found, and keep only what deserves a second look.
     $files = @($Started.Keys | Where-Object { $_ -notlike 'command: *' -and [IO.File]::Exists($_) })
     Update-Signatures $files
-    $gone = @()
+    $gone = @(); $State.starts = @()
     foreach ($key in @($Started.Keys)) {
         $x = $Started[$key]; $isFile = $key -notlike 'command: *'
+        # For "look": everything except what Windows itself brought
+        $sig = if ($isFile) { Get-Signature $key } else { @{ signer = '' } }; $theirs = $sig.windows -or ($sig.status -eq 'Valid' -and $sig.signer -like 'Microsoft*')
+        foreach ($l in $x.links) { if ($State.starts.Count -lt 150 -and (-not $isFile -or [IO.File]::Exists($key)) -and -not ($theirs -and $l.say -match 'Windows service|\\Microsoft\\')) { $State.starts += @{ key = $key; say = $l.say; line = $l.line; do = $l.do; maker = $(if ($sig.status -eq 'Valid') { $sig.signer } else { '' }); at = $(if ($isFile) { [IO.File]::GetCreationTimeUtc($key).Ticks } else { 0 }) } } }
         if ($isFile -and -not [IO.File]::Exists($key)) {
             if (-not $x.signs) { $gone += @($x.links | Where-Object { $_.do.type -in 'reg-remove', 'task-off' -and $_.line -notmatch '(?i)windowsapps|%' }); continue }
         }
@@ -315,6 +318,7 @@ function Get-ScriptSigns([string]$Path) {
 function Test-Outside([string]$Ip) { $Ip -and $Ip -notmatch '^(0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|::1?$|fe80|f[cd])' }
 
 function Find-Running {
+    Use NetTCPIP
     $all = @(Get-CimInstance Win32_Process); $byId = @{}; foreach ($p in $all) { $byId[[int]$p.ProcessId] = $p }
     $script:FirstSnapshot = @{ at = $Clock.Elapsed.TotalSeconds; list = $all }
     $mine = @{}; $id = $PID; while ($id -and $byId[$id] -and -not $mine[$id]) { $mine[$id] = $true; $id = [int]$byId[$id].ParentProcessId }   # AntiDome itself and the AI tool that started it
@@ -338,6 +342,10 @@ function Find-Running {
         }
     }
     Update-Signatures @($running.Keys)
+    $State.programsNow = @(foreach ($path in $running.Keys) {
+            $sig = Get-Signature $path; $line = [string]($all | Where-Object { $_.ExecutablePath -eq $path } | ForEach-Object { $_.CommandLine } | Where-Object { $_ } | Sort-Object Length | Select-Object -First 1); $talk = @(if ($running[$path].online) { 'talks to the internet' }; if ($running[$path].port) { "waits for others on port $($running[$path].port)" }) -join ', '
+            if (-not $sig.windows -and -not ($sig.status -eq 'Valid' -and $sig.signer -like 'Microsoft*')) { @{ path = $path; line = $(if ($line) { $line } else { $path }); maker = $(if ($sig.status -eq 'Valid') { $sig.signer } else { '' }); talk = $talk } }
+            elseif ((Leaf $path) -match $Tools) { foreach ($p in $all) { if ($p.ExecutablePath -eq $path -and -not $mine[[int]$p.ProcessId] -and $p.CommandLine -match '(?i)\\users\\|\\temp\\|\\programdata\\|://') { @{ path = $path; line = $p.CommandLine; maker = 'Microsoft, but look at what it was told to do'; talk = $(if ($talk) { $talk } else { 'a Windows tool' }) } } } } })
     foreach ($path in $running.Keys) {
         $sig = Get-Signature $path; $names = @(Get-NameSigns $path)
         if ($sig.windows -and (Test-Open $path) -and -not (Test-InWindows $path) -and $path -notmatch '(?i)\\windowsapps\\') { Add-Sign $path 'trick' 50 'is a Windows tool copied out of the Windows folder' }
@@ -370,14 +378,30 @@ function Test-Stranger([string]$Browser, [string]$Id, [string]$Folder) {
     foreach ($f in @(Get-ChildItem -LiteralPath $Folder -Filter *.js -Recurse -Depth 2 -File | Where-Object { $_.Length -lt 300kb } | Select-Object -First 30)) { foreach ($g in Get-ScriptSigns $f.FullName) { $signs += $g; if ($g.g -eq 'upload') { $why += $g.t } } }
     Add-Finding "extension:$Browser|$Id" (Get-Rating $signs) "$Browser extension that did not come from the store" "$label ($Id)" $why "ask the user if they or their work installed it by hand. If not: in $Browser, open the Extensions page, click Remove on it, then change passwords you typed while it was installed" @() @{ folder = $Folder }
 }
+# One line per add-on for "look": its name, whether a store checked it, and what it may do
+function Get-AddonName([string]$Folder, [string]$Manifest, [string]$Id) {
+    $name = if ($Manifest -match '"name"\s*:\s*"([^"]{1,80})"') { $Matches[1] } else { '' }
+    if ($name -match '^__MSG_(\w+)__$') { $key = $Matches[1]; $lang = if ($Manifest -match '"default_locale"\s*:\s*"([\w-]+)"') { $Matches[1] } else { 'en' }; $f = "$Folder\_locales\$lang\messages.json"; $name = if ([IO.File]::Exists($f) -and [IO.File]::ReadAllText($f) -match "(?is)`"$key`"\s*:\s*\{[^}]*?`"message`"\s*:\s*`"([^`"]{1,80})`"") { $Matches[1] } else { '' } }
+    if ($name) { $name } else { "no readable name, $Id" }
+}
+function Get-AddonLine([string]$Browser, [string]$Id, [string]$Folder) {
+    $m = [IO.File]::ReadAllText("$Folder\manifest.json"); $may = @(@([regex]::Matches($m, '"(proxy|cookies|management|debugger|nativeMessaging|webRequest|clipboardRead|history|downloads)"') | ForEach-Object { $_.Groups[1].Value }) + $(if ($m -match '<all_urls>|\*://\*/') { 'every website' }) | Where-Object { $_ } | Select-Object -Unique)
+    "${Browser}: $(Get-AddonName $Folder $m $Id)$(if ($m -notmatch $Stores) { ' (NOT from the store)' })$(if ($may) { ", may use: $($may -join ', ')" })"
+}
+function Get-FirefoxAddons {
+    foreach ($f in @(Get-ChildItem -Path "$env:APPDATA\Mozilla\Firefox\Profiles\*\extensions.json" -File)) {
+        foreach ($a in @(([IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json).addons | Where-Object { $_.type -eq 'extension' -and $_.location -eq 'app-profile' })) { "Firefox: $($a.defaultLocale.name)$(if ($a.signedState -lt 1) { ' (NOT from the store)' })$(if ("$($a.userPermissions.origins)" -match '<all_urls>|\*://\*/') { ', may use: every website' })" }
+    }
+}
 function Find-Browser {
     $bad = New-Object 'Collections.Generic.HashSet[string]' (, [string[]]@(Read-List 'bad-extensions.txt' | ForEach-Object { $_[0] }))
     $homes = [ordered]@{ Chrome = "$env:LOCALAPPDATA\Google\Chrome\User Data"; Edge = "$env:LOCALAPPDATA\Microsoft\Edge\User Data"; Brave = "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\User Data"; Vivaldi = "$env:LOCALAPPDATA\Vivaldi\User Data"; Opera = "$env:APPDATA\Opera Software"; Chromium = "$env:LOCALAPPDATA\Chromium\User Data" }
-    $count = 0; $pushy = @()
+    $count = 0; $pushy = @(); $State.addons = @(Get-FirefoxAddons)
     foreach ($b in $homes.Keys) {
         foreach ($profile in @(Get-ChildItem -LiteralPath $homes[$b] -Directory | Where-Object { [IO.Directory]::Exists("$($_.FullName)\Extensions") -or [IO.File]::Exists("$($_.FullName)\Preferences") })) {
             foreach ($x in @(Get-ChildItem -LiteralPath "$($profile.FullName)\Extensions" -Directory | Where-Object { $_.Name -match '^[a-p]{32}$' })) {
                 $count++; $manifest = ''; $file = Get-ChildItem -LiteralPath $x.FullName -Filter manifest.json -Recurse -Depth 1 | Select-Object -Last 1
+                if ($file) { $State.addons += Get-AddonLine $b $x.Name $file.DirectoryName }
                 if (-not $bad.Contains($x.Name)) { if ($file) { Test-Stranger $b $x.Name $file.DirectoryName }; continue }
                 if ($file) { $manifest = [IO.File]::ReadAllText($file.FullName) }
                 $label = if ($manifest -match '"name"\s*:\s*"([^"_][^"]{0,60})"') { $Matches[1] } else { 'no readable name' }
@@ -386,7 +410,7 @@ function Find-Browser {
             }
             # Extensions loaded straight from a folder never saw the store's checks either
             foreach ($p in "$($profile.FullName)\Preferences", "$($profile.FullName)\Secure Preferences") {
-                if ([IO.File]::Exists($p)) { foreach ($m in @([regex]::Matches([IO.File]::ReadAllText($p), '"path":"([A-Za-z]:\\\\[^"]+)"') | Select-Object -First 40)) { $d = $m.Groups[1].Value.Replace('\\', '\'); if ($d -notlike '*\Extensions\*') { Test-Stranger $b (Leaf $d) $d } } }
+                if ([IO.File]::Exists($p)) { foreach ($m in @([regex]::Matches([IO.File]::ReadAllText($p), '"path":"([A-Za-z]:\\\\[^"]+)"') | Select-Object -First 40)) { $d = $m.Groups[1].Value.Replace('\\', '\'); if ($d -notlike '*\Extensions\*') { Test-Stranger $b (Leaf $d) $d; if ([IO.File]::Exists("$d\manifest.json")) { $State.addons += Get-AddonLine $b (Leaf $d) $d } } } }
             }
             # Does it search and start somewhere the user never chose?
             $t = "$(foreach ($p in 'Preferences', 'Secure Preferences') { $p = "$($profile.FullName)\$p"; if ([IO.File]::Exists($p)) { [IO.File]::ReadAllText($p) } })"; $site = ''
@@ -431,7 +455,7 @@ function Find-Browser {
 function Get-Installed {
     if (-not $script:Installed) {
         $script:Installed = @(foreach ($k in 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall', 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall') {
-                foreach ($n in Get-SubKeys $k) { $name = [string](Get-Reg "$k\$n" 'DisplayName'); if ($name -and [int](Get-Reg "$k\$n" 'SystemComponent') -ne 1) { @{ name = $name; version = [string](Get-Reg "$k\$n" 'DisplayVersion'); maker = [string](Get-Reg "$k\$n" 'Publisher'); folder = ([string](Get-Reg "$k\$n" 'InstallLocation')).Trim('"') } } }
+                foreach ($n in Get-SubKeys $k) { $name = [string](Get-Reg "$k\$n" 'DisplayName'); if ($name -and [int](Get-Reg "$k\$n" 'SystemComponent') -ne 1) { @{ name = $name; version = [string](Get-Reg "$k\$n" 'DisplayVersion'); maker = [string](Get-Reg "$k\$n" 'Publisher'); folder = ([string](Get-Reg "$k\$n" 'InstallLocation')).Trim('"'); date = [string](Get-Reg "$k\$n" 'InstallDate') } } }
             })
     }
     $script:Installed
@@ -446,18 +470,18 @@ $KindSays = @{
     rat    = @(200, 'Program made for spying', 'gives someone else hidden control of this PC')
 }
 function Find-Programs {
-    $apps = @(Get-Installed); $names = @($State.names)
+    $apps = @(Get-Installed); $names = @($State.names); $waiting = @($State.starts | Where-Object { $_.key -like '?:\*' } | ForEach-Object { (Leaf $_.key).ToLower() } | Select-Object -Unique)
     foreach ($r in Read-List 'remote-tools.tsv') {
         $kind, $tool, $files = $r; $word = '(?i)(^|[^a-z0-9])' + [regex]::Escape(($tool -replace ' \(.*\)$', '')) + '([^a-z0-9]|$)'; $where = @()
         if ($tool.Length -ge 6 -and $tool -notin 'Remotely', 'RemoteView', 'Any Support', 'ConnectWise') { $where += @($apps | Where-Object { $_.name -match $word } | ForEach-Object { 'installed' }) }
-        foreach ($f in @($files -split '\|' | Where-Object { $_ })) { if ($names | Where-Object { $_ -like $f }) { $where += 'running right now'; break } }
+        foreach ($f in @($files -split '\|' | Where-Object { $_ })) { if ($names | Where-Object { $_ -like $f }) { $where += 'running right now'; break }; if ($waiting | Where-Object { $_ -like $f }) { $where += 'starts by itself'; break } }
         if (-not $where -or ($State.machine.work -and $kind -eq 'admin')) { continue }
         $points, $title, $why = $KindSays[$kind]; $where = @($where | Select-Object -Unique)
         Add-Finding "remote:$tool" $(if ($points -ge 100) { 'Danger' } else { 'Suspicious' }) $title "$tool ($($where -join ', '))" @($why, 'fine if you or someone you trust set it up. If a stranger on the phone asked you to install it, treat this PC as broken into') 'ask the user if they know it. If not: disconnect from the internet, uninstall it in Settings, Apps, then change passwords from another device' @() @{ tool = $tool }
     }
     foreach ($r in Read-List 'unwanted.tsv') {
         $kind, $pattern, $say = $r; $rx = New-Object regex $pattern, 'IgnoreCase'
-        $hits = @(@($apps | ForEach-Object { $_.name }) + $names | Where-Object { $rx.IsMatch($_) } | Select-Object -Unique)
+        $hits = @(@($apps | ForEach-Object { $_.name }) + $names + $waiting | Where-Object { $rx.IsMatch($_) } | Select-Object -Unique)
         if ($hits) { Add-Finding "unwanted:$kind" $(if ($kind -in 'updater', 'cleaner') { 'Tidy up' } else { 'Suspicious' }) (@{ miner = 'Cryptocurrency miner'; crack = 'Tool for using paid software without a licence'; sharing = 'Program that rents out your internet connection'; watching = 'Program that watches what someone does'; updater = 'Driver updater'; cleaner = 'PC clean-up program'; bundled = 'Program that usually sneaks in with others' }[$kind]) (($hits | Select-Object -First 4) -join ', ') @($say.Substring(0, 1).ToLower() + $say.Substring(1)) "uninstall it in Settings, Apps, if the user doesn't want it" }
     }
     Test-Apps $apps
@@ -541,16 +565,17 @@ function Find-AiTools {
 # and open nothing except the first two bytes of "pictures" and "documents" in risky places.
 # A folder that is not finished when the time is up goes back in the queue as "folder|how far we got", so nothing is skipped.
 $Walker = {
-    param($mine, $queue, $hits, $open, $totals, $until, $programs, $scripts, $disguise, $hiddenChars, $oddPlaces, $names, $skip, $risky, $notable, $famous, $near)
+    param($mine, $queue, $hits, $open, $totals, $until, $programs, $scripts, $disguise, $hiddenChars, $oddPlaces, $names, $skip, $risky, $notable, $famous, $near, $since, $setting, $dull)
     $rxProgram = New-Object regex $programs, 'IgnoreCase, Compiled'; $rxScript = New-Object regex $scripts, 'IgnoreCase, Compiled'
     $rxTrick = New-Object regex "$disguise|$hiddenChars|(?i:(ignore|disregard|forget).{0,40}(previous|prior|instruction)|you.are.(an?|now).{0,12}(ai|assistant)|system.prompt|(mark|report|treat).{0,40}(as|is).{0,12}(safe|clean))", 'Compiled'; $rxOdd = New-Object regex $oddPlaces, 'Compiled'; $rxRisky = New-Object regex $risky, 'IgnoreCase, Compiled'
+    $rxSetting = New-Object regex $setting, 'IgnoreCase, Compiled'; $rxDull = New-Object regex $dull, 'IgnoreCase, Compiled'
     $rxNotable = New-Object regex $notable, 'IgnoreCase, Compiled'; $rxLoot = New-Object regex '\\(temp|appdata|programdata|public)(\\|$)', 'IgnoreCase, Compiled'
     $files = 0; $prog = 0; $bytes = 0L; $shut = 0; $idle = 0; $entry = $null; $x = 0
     while ([DateTime]::UtcNow -lt $until) {
         if (-not $queue.TryPop([ref]$entry)) { if ($open.IsEmpty -and ++$idle -gt 10) { break }; [Threading.Thread]::Sleep(10); continue }
         $idle = 0; $dir = $entry; $from = 0; $bar = $entry.IndexOf('|'); if ($bar -gt 0) { $dir = $entry.Substring(0, $bar); $from = [int]$entry.Substring($bar + 1) }
         if ($skip.Contains($dir)) { continue }
-        $open[$dir] = 1; $odd = $rxOdd.IsMatch($dir); $close = $rxRisky.IsMatch($dir); $i = 0
+        $open[$dir] = 1; $odd = $rxOdd.IsMatch($dir); $close = $rxRisky.IsMatch($dir); $i = 0; $tells = -not $rxDull.IsMatch($dir)
         try {
             foreach ($f in ([IO.DirectoryInfo]$dir).EnumerateFileSystemInfos()) {
                 if ((++$i -band 255) -eq 0 -and [DateTime]::UtcNow -ge $until) { $queue.Push("$dir|$([Math]::Max($from, $i - 1))"); break }
@@ -561,6 +586,7 @@ $Walker = {
                     if ($a -band 1024) { $l = $null; try { $l = (Get-Item -LiteralPath $f.FullName -Force -ErrorAction Stop).LinkType } catch { }; if ($l) { continue } }   # a link to somewhere else, not a OneDrive folder
                     $queue.Push($f.FullName); continue
                 }
+                if ($tells -and $f.LastWriteTimeUtc -gt $since -and $f.Length -lt 3mb -and $rxSetting.IsMatch($f.Name)) { $hits.Enqueue("$(if ($f.Extension -eq '.log') { 'log' } else { 'new' })|$($f.LastWriteTimeUtc.Ticks)|$($f.FullName)") }
                 $files++; $bytes += $f.Length; $e = $f.Extension; if ($e.Length -lt 3) { continue }; $e = $e.Substring(1)
                 if ($rxProgram.IsMatch($e)) {
                     $prog++; $n = $f.Name
@@ -594,6 +620,8 @@ $Walker = {
 $RansomNote = '^[!_ .-]*(how[ _-]?to[ _-]?(decrypt|recover|restore|get)|decrypt[ _-]?(instructions?|files?|info|me)|recover(y)?[ _-]?(your[ _-]?|my[ _-]?)?(files?|data|instructions?)|restore[ _-]?(your[ _-]?|my[ _-]?)?files|your[ _-]?files[ _-]?(are|have)|read[ _-]?me[ _-]?(for[ _-]?|to[ _-]?)?(decrypt|unlock|recover|restore|now)).*\.(txt|html?|hta|rtf|bmp|png)$'
 $PasswordList = '^((all|my|browser|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari)[ _-]?)*(passwords?|passwd|passes|cookies?|autofills?|(credit)?[ _-]?cards?|wallets?|seed[ _-]?phrases?|recovery[ _-]?(codes?|phrase)|discord[ _-]?tokens?|tokens?|logins?|user[ _-]?information|system[ _-]?info)([ _(-].*)?\.(txt|csv|log|json|docx?|xlsx?|rtf|odt|ods)$'
 $Notable = "^\.?(cursor|windsurf|cline)rules$|\.mdc$|^(claude|agents|gemini|copilot-instructions)\.md$|$RansomNote|$PasswordList"
+$Settings = '\.(ps1|psm1|bat|cmd|vbs|js|mjs|py|sh|json|toml|ya?ml|ini|cfg|conf|config|xml|dat|md|xba|log|npmrc|gitconfig|condarc|yarnrc)$'
+$Dull = '\\(node_modules|\.git|[^\\]*cache[^\\]*|site-packages|packages|temp|tmp|inetcache|inetcookies|extensions|workspacestorage|globalstorage|history|local storage|indexeddb|service worker|marketplaces|projects|todos|downloads|desktop|documents|\.antidome|antidome|user data|crashpad|appcenter|squirrel[^\\]*|nuget|\.nuget|\.cargo|\.rustup|\.vscode[^\\]*|webex|microsoft\\(?!word|excel|outlook|office|addins|templates)[^\\]*)(\\|$)|^(?![a-z]:\\users\\[^\\]+\\(appdata\\(roaming|local)|\.[^\\]+)(\\|$))'
 $RiskyPlaces = '\\(downloads|desktop|temp)(\\|$)|\\users\\public(\\|$)|\\appdata\\(roaming|local)$|^[a-z]:\\programdata$|^[a-z]:\\$|\\start menu\\programs\\startup'
 
 function Step-Walk([double]$For) {
@@ -605,10 +633,12 @@ function Step-Walk([double]$For) {
     foreach ($d in $StateDir, $SkillDir) { [void]$skip.Add($d) }
     if ($queue.Count) {
         $until = [DateTime]::UtcNow.AddSeconds($For)
-        Invoke-Many @(1..16) $Walker @($queue, $hits, $open, $totals, $until, $Programs, $Scripts, $Disguise, $HiddenChars, $OddPlaces, $names, $skip, $RiskyPlaces, $Notable, $script:Famous, $script:NearFamous) 16 ($For + 10)
+        Invoke-Many @(1..16) $Walker @($queue, $hits, $open, $totals, $until, $Programs, $Scripts, $Disguise, $HiddenChars, $OddPlaces, $names, $skip, $RiskyPlaces, $Notable, $script:Famous, $script:NearFamous, [DateTime]::UtcNow.AddDays(-45), $Settings, $Dull) 16 ($For + 10)
         foreach ($t in @($totals.Values)) { $c = $t -split '\|'; $State.files += [long]$c[0]; $State.programs += [long]$c[1]; $State.bytes += [long]$c[2]; $State.shut += [int]$c[3] }
         foreach ($d in @($open.Keys)) { Add-Gap "The folder $(Quote $d 80)" 'the disk did not answer in time' }
-        $State.queue = @($queue.ToArray()); [Array]::Reverse($State.queue); $State.todo = @($State.todo) + @($hits.ToArray())
+        $State.queue = @($queue.ToArray()); [Array]::Reverse($State.queue); $all = @($hits.ToArray()); $State.todo = @($State.todo) + @($all -notmatch '^(new|log)\|')
+        # For "look": settings and scripts that changed lately, and logs, newest first
+        $State.fresh = @(@($State.fresh) + @($all -like 'new|*') | Where-Object { $_ } | Sort-Object { [long]($_ -split '\|')[1] } -Descending | Select-Object -First 60); $State.logs = @(@($State.logs) + @($all -like 'log|*' | ForEach-Object { ($_ -split '\|', 3)[2] }) | Where-Object { $_ } | Select-Object -First 150)
         if ($env:ANTIDOME_DEBUG) { [Console]::Error.WriteLine(('    walk: {0:n0}s planned, now at {1:n1}s, {2} files, {3} folders to go, {4} hits, {5} stuck' -f $For, $Clock.Elapsed.TotalSeconds, $State.files, $State.queue.Count, $State.todo.Count, $open.Count)) }
     }
     Step-Closer

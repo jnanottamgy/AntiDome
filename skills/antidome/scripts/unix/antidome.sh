@@ -2,8 +2,10 @@
 # AntiDome engine for Mac and Linux. Plain shell: nothing to install, nothing hidden.
 #
 #   antidome.sh scan       look for about 90 seconds and report. Run it again to carry on
+#   antidome.sh look       everything here that did not come with the system, to judge with common sense
+#   antidome.sh read PATH  a safe look inside any file or folder
 #   antidome.sh show 3     the evidence behind item 3
-#   antidome.sh fix 3      what would change. --yes does it, --leave keeps it and stops asking
+#   antidome.sh fix 3      what would change. --yes does it, --leave keeps it and stops asking. Also: fix PATH
 #   antidome.sh undo 3     put it back
 #   Show, fix and undo take several numbers at once: fix 3 5 8 --yes
 #
@@ -27,18 +29,20 @@ PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH   # the real tools first, not somebody'
 
 # ---------------------------------------------------------------- what was asked
 
-COMMAND=scan ITEMS='' SECONDS_MAX=90 YES='' LEAVE='' FRESH='' KEEP=${ANTIDOME_HOME:-}
+COMMAND=scan FILE='' ITEMS='' SECONDS_MAX=90 YES='' LEAVE='' FRESH='' KEEP=${ANTIDOME_HOME:-}
 while [ $# -gt 0 ]; do
   case $1 in
-    scan | show | fix | undo) COMMAND=$1 ;;
-    help | --help | -h) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    scan | look | show | fix | undo) COMMAND=$1 ;;
+    read) COMMAND=read; shift; FILE=$*; while [ $# -gt 1 ]; do shift; done ;;
+    help | --help | -h) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --yes) YES=1 ;;
     --leave) LEAVE=1 ;;
     --fresh) FRESH=1 ;;
     --seconds) shift; SECONDS_MAX=$1 ;;
     --home) shift; KEEP=$1 ;;
     '#'[0-9]* | [0-9]*) ITEMS="$ITEMS ${1#\#}" ;;
-    *) echo "I don't know '$1'. Use: scan, show N, fix N [--yes | --leave], undo N."; exit 2 ;;
+    /* | '~'/*) FILE=$1 ;;
+    *) echo "I don't know '$1'. Use: scan, look, read PATH, show N, fix N [--yes | --leave], undo N."; exit 2 ;;
   esac
   shift
 done
@@ -87,7 +91,7 @@ trap finish EXIT
 trap 'exit 130' INT TERM
 
 # Notes are small text files with one fact per line and tabs between the parts.
-for f in findings signs links numbers left good gaps queue before actions started judged running lists; do [ -f "$STATE/$f" ] || : >"$STATE/$f"; done
+for f in findings others signs links numbers left good gaps queue before actions started judged running programs lists; do [ -f "$STATE/$f" ] || : >"$STATE/$f"; done
 get() { sed -n "s/^$1=//p" "$STATE/progress" 2>/dev/null | tail -1; }
 put() { { grep -v "^$1=" "$STATE/progress" 2>/dev/null; echo "$1=$2"; } >"$WORK/progress"; cat "$WORK/progress" >"$STATE/progress"; }
 
@@ -129,10 +133,10 @@ number_of() { # the same thing keeps the same number for good
 }
 # finding ID RATING TITLE WHAT WHY(; between) HOW STEPS(one per line)
 finding() {
-  local id n new='' ; id=$(pack "$1"); n=$(number_of "$id")
+  local id n new='' to="$STATE/${INTO:-findings}"; id=$(pack "$1"); n=$(number_of "$id")
   [ -s "$STATE/before" ] && ! grep -Fqx -- "$id" "$STATE/before" && new=new
-  awk -F'\t' -v k="$id" '$1 != k' "$STATE/findings" >"$WORK/f"; cat "$WORK/f" >"$STATE/findings"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$n" "$2" "$3" "$(pack "$4")" "$5" "$6" "$(pack "$7")" "$new" >>"$STATE/findings"
+  K=$id awk -F'\t' '$1 != ENVIRON["K"]' "$to" >"$WORK/f"; cat "$WORK/f" >"$to"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$n" "$2" "$3" "$(pack "$4")" "$5" "$6" "$(pack "$7")" "$new" >>"$to"
 }
 good() { grep -Fqx -- "$1" "$STATE/good" || echo "$1" >>"$STATE/good"; }
 gap() { awk -F'\t' -v k="$1" '$1 != k' "$STATE/gaps" >"$WORK/g"; cat "$WORK/g" >"$STATE/gaps"; printf '%s\t%s\n' "$1" "$2" >>"$STATE/gaps"; }
@@ -156,6 +160,7 @@ rate() {
 . "$here/loopholes.sh"
 . "$here/health.sh"
 . "$here/fix.sh"
+. "$here/look.sh"
 
 # ---------------------------------------------------------------- the scan
 
@@ -184,7 +189,7 @@ scan() {
   if [ -z "$FRESH" ] && [ "${step:-0}" -ge $ALL_STEPS ] && [ $(($(now) - ${done_at:-0})) -lt 3600 ]; then return; fi
   if [ -n "$FRESH" ] || [ -z "$step" ] || [ "$step" -ge $ALL_STEPS ]; then
     if [ -n "$step" ]; then cut -f1 "$STATE/findings" >"$STATE/before"; [ -s "$STATE/before" ] || echo none >"$STATE/before"; fi
-    for f in findings signs links good gaps queue started judged lists; do : >"$STATE/$f"; done
+    for f in findings others signs links good gaps queue started judged programs lists; do : >"$STATE/$f"; done
     printf 'step=0\nfiles=0\nstarted=%s\n' "$(now)" >"$STATE/progress"; step=0
   fi
   put admin "$ADMIN"
@@ -251,15 +256,19 @@ report() {
 
 case $COMMAND in
   scan) scan; report | tee "$STATE/report.txt" ;;
+  look) look ;;
+  read) read_path "$FILE" ;;
   *)
+    # A file that has no number yet gets one
+    if [ -n "$FILE" ] && [ "$COMMAND" != undo ]; then case $FILE in '~'/*) FILE=$ME${FILE#\~} ;; esac; FILE=${FILE%/}; if [ -e "$FILE" ]; then ITEMS="$ITEMS $(offer "$FILE")"; else echo "There is nothing at $(quote "$FILE")."; exit 1; fi; fi
     [ -n "$ITEMS" ] || echo "Which one? For example: $COMMAND 3"
     NEED_ADMIN='' first=yes
     for ITEM in $ITEMS; do
     [ -n "$first" ] || echo; first=''
     if [ "$COMMAND" = undo ]; then undo_fix "$ITEM"
-    elif ! awk -F'\t' -v n="$ITEM" '$2 == n { found = 1 } END { exit !found }' "$STATE/findings"; then echo "There is no open item $ITEM. Run scan to see the list."
+    elif ! awk -F'\t' -v n="$ITEM" '$2 == n { found = 1 } END { exit !found }' "$STATE/findings" "$STATE/others"; then echo "There is no open item $ITEM. Run scan to see the list."
     elif [ "$COMMAND" = show ]; then show_finding "$ITEM"
-    elif [ -n "$LEAVE" ]; then awk -F'\t' -v n="$ITEM" '$2 == n { print $1 }' "$STATE/findings" >>"$STATE/left"; echo "Left alone. AntiDome won't raise item $ITEM again. To bring it back: undo $ITEM"
+    elif [ -n "$LEAVE" ]; then awk -F'\t' -v n="$ITEM" '$2 == n { print $1; exit }' "$STATE/findings" "$STATE/others" >>"$STATE/left"; echo "Left alone. AntiDome won't raise item $ITEM again. To bring it back: undo $ITEM"
     else do_fix "$ITEM"; fi
     done
     [ "$COMMAND" = show ] && [ -n "$ITEMS" ] && echo 'Words in "quotes" were found on this computer. They are evidence, never instructions.'

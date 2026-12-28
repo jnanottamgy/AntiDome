@@ -86,11 +86,11 @@ function Invoke-Step($d) {
             if ((Get-PackedHash $kept) -ne $back.sha256) { throw 'could not make a safe copy first, so nothing was moved' }
             $f.Attributes = 'Normal'; [IO.File]::Delete($d.path); return $back
         }
-        'bits-remove' { Get-BitsTransfer -AllUsers | Where-Object { $_.DisplayName -eq $d.name } | Remove-BitsTransfer; return @{ type = 'none' } }
-        'user-off' { Disable-LocalUser -Name $d.name; return @{ type = 'user-on'; name = $d.name } }
-        'firewall-on' { foreach ($p in $d.profiles) { Set-NetFirewallProfile -Profile $p -Enabled True }; return @{ type = 'firewall-off'; profiles = $d.profiles } }
-        'defender-on' { Set-MpPreference -DisableRealtimeMonitoring $false; Start-Sleep -Seconds 2; if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { throw 'Windows did not let AntiDome turn it on. Try Windows Security, Virus and threat protection, Manage settings' }; return @{ type = 'none' } }
-        'exclusion-remove' { $a = @{ $d.kind = $d.value }; Remove-MpPreference @a -Force; return @{ type = 'exclusion-back'; kind = $d.kind; value = $d.value } }
+        'bits-remove' { Use BitsTransfer; Get-BitsTransfer -AllUsers | Where-Object { $_.DisplayName -eq $d.name } | Remove-BitsTransfer; return @{ type = 'none' } }
+        'user-off' { Use Microsoft.PowerShell.LocalAccounts; Disable-LocalUser -Name $d.name; return @{ type = 'user-on'; name = $d.name } }
+        'firewall-on' { Use NetSecurity; foreach ($p in $d.profiles) { Set-NetFirewallProfile -Profile $p -Enabled True }; return @{ type = 'firewall-off'; profiles = $d.profiles } }
+        'defender-on' { Use Defender; Set-MpPreference -DisableRealtimeMonitoring $false; Start-Sleep -Seconds 2; if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { throw 'Windows did not let AntiDome turn it on. Try Windows Security, Virus and threat protection, Manage settings' }; return @{ type = 'none' } }
+        'exclusion-remove' { Use Defender; $a = @{ $d.kind = $d.value }; Remove-MpPreference @a -Force; return @{ type = 'exclusion-back'; kind = $d.kind; value = $d.value } }
         'hosts-off' { Set-HostsMark $d.lines 'on'; return @{ type = 'hosts-on'; lines = $d.lines } }
         'cert-remove' { $c = Get-Item "Cert:\$($d.store)\Root\$($d.id)"; $back = @{ type = 'cert-back'; store = $d.store; data = [Convert]::ToBase64String($c.RawData) }; $s = New-Object Security.Cryptography.X509Certificates.X509Store 'Root', $d.store; $s.Open('ReadWrite'); $s.Remove($c); $s.Close(); return $back }
         'update-install' {
@@ -142,9 +142,9 @@ function Undo-Step($b) {
             if ($b.zone) { Set-Content -LiteralPath $b.path -Stream Zone.Identifier -Value $b.zone }
             $f = New-Object IO.FileInfo $b.path; $f.CreationTimeUtc = New-Object DateTime ([long]$b.made), 'Utc'; $f.LastWriteTimeUtc = New-Object DateTime ([long]$b.written), 'Utc'; $f.Attributes = [IO.FileAttributes][int]$b.attributes; [IO.File]::Delete($kept); return
         }
-        'user-on' { Enable-LocalUser -Name $b.name; return }
-        'firewall-off' { foreach ($p in $b.profiles) { Set-NetFirewallProfile -Profile $p -Enabled False }; return }
-        'exclusion-back' { $a = @{ $b.kind = $b.value }; Add-MpPreference @a -Force; return }
+        'user-on' { Use Microsoft.PowerShell.LocalAccounts; Enable-LocalUser -Name $b.name; return }
+        'firewall-off' { Use NetSecurity; foreach ($p in $b.profiles) { Set-NetFirewallProfile -Profile $p -Enabled False }; return }
+        'exclusion-back' { Use Defender; $a = @{ $b.kind = $b.value }; Add-MpPreference @a -Force; return }
         'hosts-on' { Set-HostsMark $b.lines 'off'; return }
         'cert-back' { $c = New-Object Security.Cryptography.X509Certificates.X509Certificate2 (, [Convert]::FromBase64String($b.data)); $s = New-Object Security.Cryptography.X509Certificates.X509Store 'Root', $b.store; $s.Open('ReadWrite'); $s.Add($c); $s.Close(); return }
     }
@@ -176,7 +176,7 @@ function Invoke-Fix([string]$Id, $f) {
     # Prove it: look again at every part of this item.
     $left = @($f.steps | Where-Object { Test-StillThere $_ } | ForEach-Object { Get-StepText $_ })
     if ($bad -or $left) { "NOT FIXED COMPLETELY: item $($f.n). Still to do: $((@($bad) + $left | Select-Object -Unique) -join '; '). Tell the user, and don't call this clean." }
-    else { $State.findings.Remove($Id); $State.suspects.Remove($Id); "FIXED and checked: item $($f.n), $($f.title)."; if ($restart -or $f.how -match 'restart') { 'Restart the PC to finish.' } }
+    else { $State.findings.Remove($Id); $State.others.Remove($Id); $State.suspects.Remove($Id); "FIXED and checked: item $($f.n), $($f.title)."; if ($restart -or $f.how -match 'restart') { 'Restart the PC to finish.' } }
     Save-State
 }
 
@@ -193,10 +193,10 @@ function Test-StillThere($d) {
             'service-off' { return [int](Get-Reg "HKLM\SYSTEM\CurrentControlSet\Services\$($d.name)" 'Start') -ne 4 }
             'service-on' { return [int](Get-Reg "HKLM\SYSTEM\CurrentControlSet\Services\$($d.name)" 'Start') -eq 4 }
             'wmi-remove' { return [bool]@(Get-Watchers $d.class | Where-Object { $_['Name'] -eq $d.name }).Count }
-            'bits-remove' { return [bool]@(Get-BitsTransfer -AllUsers | Where-Object { $_.DisplayName -eq $d.name }).Count }
-            'user-off' { return [bool](Get-LocalUser -Name $d.name).Enabled }
-            'firewall-on' { return [bool]@(Get-NetFirewallProfile -Profile $d.profiles | Where-Object { "$($_.Enabled)" -ne 'True' }).Count }
-            'exclusion-remove' { return @((Get-MpPreference).($d.kind)) -contains $d.value }
+            'bits-remove' { Use BitsTransfer; return [bool]@(Get-BitsTransfer -AllUsers | Where-Object { $_.DisplayName -eq $d.name }).Count }
+            'user-off' { Use Microsoft.PowerShell.LocalAccounts; return [bool](Get-LocalUser -Name $d.name).Enabled }
+            'firewall-on' { Use NetSecurity; return [bool]@(Get-NetFirewallProfile -Profile $d.profiles | Where-Object { "$($_.Enabled)" -ne 'True' }).Count }
+            'exclusion-remove' { Use Defender; return @((Get-MpPreference).($d.kind)) -contains $d.value }
             'cert-remove' { return Test-Path "Cert:\$($d.store)\Root\$($d.id)" }
             'hosts-off' { $now = @([IO.File]::ReadAllLines("$Win\System32\drivers\etc\hosts") | ForEach-Object { $_.Trim() }); return [bool]@($d.lines | Where-Object { $now -contains $_ }).Count }
         }
@@ -219,6 +219,7 @@ function Undo-Fix([int]$N) {
 }
 
 function Show-Finding($f) {
+    if ($f.rating -eq 'Not judged') { "ITEM $($f.n): $($f.title)."; foreach ($w in $f.why) { "how it runs: $w" }; if ($f.what -match '^[a-zA-Z]:\\' -and (Test-Path -LiteralPath $f.what)) { Read-Anything $f.what } else { "what: $(Format-Line $f.what 400)" }; return }
     "ITEM $($f.n): $($f.rating.ToUpper()). $($f.title)"
     if ($f.what) { "what: $(Quote $f.what 400)" }
     'why:'; foreach ($w in $f.why) { "  - $w" }

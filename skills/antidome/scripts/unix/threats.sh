@@ -132,7 +132,7 @@ start() {
   [ -n "$signs" ] && of_the_system "$file" && file=''
   host=$(printf '%s' "$line" | grep -Eiv "$KNOWN_INSTALLERS" | grep -Eo '(curl|wget|nc|ncat) .*' | grep -Eio 'https?://[^/ "'"'"':|;&)]+' | sed 's#.*//##' | grep -Eiv "$KNOWN_HOSTS" | head -1)
   [ -n "$host" ] && signs="${signs:+$signs$'\n'}net${T}50${T}contacts $(clean "$host" 60) by itself, again and again" && of_the_system "$file" && file=''
-  if [ -n "$file" ]; then key=$file; elif [ -n "$signs" ]; then key="command: $line"; else return 0; fi
+  if [ -n "$file" ]; then key=$file; else key="command: $line"; fi
   signs=$(printf '%s' "$signs" | tr '\t\n' '~|'); step=$(pack "$step"); file=$(pack "${4:-}")
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(pack "$key")" "$how" "$(pack "$line")" "${step:--}" "${signs:--}" "${file:--}" >>"$STATE/started"
 }
@@ -224,6 +224,9 @@ startup_shared() {
         link "command: $l" "runs every time a terminal opens or someone logs in (${f##*/})" "$l" "$step"; }
     done < <(plain <"$f" | cut -c1-4000 | LC_ALL=C grep -nE -- "$ANY_RULE|alias (sudo|su|ssh)=|^[[:space:]]*(function +)?(sudo|su|ssh|passwd|doas) *\(\)" | grep -Ev '^[0-9]+:[[:space:]]*#' | cut -d: -f1 | head -40)
   done
+  for f in "$ME"/.profile "$ME"/.bashrc "$ME"/.bash_profile "$ME"/.zshrc "$ME"/.zprofile "$ME"/.zshenv "$ME"/.xprofile "$ME"/.xsessionrc; do
+    [ -r "$f" ] && while IFS= read -r l; do line=$(printf '%s' "$l" | sed -E "s/^.*(&&|then|;)[[:space:]]+//; s/^[[:space:]]*\(?[[:space:]]*(nohup|setsid|exec)[[:space:]]+//; s/[[:space:]]*&?[[:space:]]*\)?[[:space:]]*$//; s#\\\$HOME|\\\$\{HOME\}#$ME#g"); start "is started in the background by ${f##*/}" "$line" "line-off:$f|$l"; done < <(grep -E '&[[:space:]]*\)?[[:space:]]*$|(^|[[:space:]])(nohup|setsid)[[:space:]]' "$f" | grep -Ev '^[[:space:]]*#|&&[[:space:]]*$')
+  done
   # Code that rides along with tools developers use all day
   for f in "$ME/.gitconfig" "$ME/.config/git/config" /etc/gitconfig; do
     [ -r "$f" ] && while IFS= read -r l; do
@@ -283,7 +286,7 @@ find_running() {
   ps -axo pid=,ppid=,args= 2>/dev/null | awk -v mine="$mine" -v me=$$ '
     function pack(s) { gsub(/%/, "%25", s); gsub(/\t/, "%09", s); return s }
     FILENAME == ARGV[1] { p = $1; sub(/^ *[0-9]+ +/, ""); file[p] = $0; next }
-    { p = $1; up = $2; sub(/^ *[0-9]+ +[0-9]+ +/, ""); if ((p in file) && !index(mine, " " p " ") && up != me && $0 !~ /antidome/) print pack(file[p]) "\t" p "\t" pack($0) }' "$WORK/files" - >"$WORK/exes"
+    { p = $1; up = $2; sub(/^ *[0-9]+ +[0-9]+ +/, ""); if ((p in file) && !index(mine, " " p " ") && up != me && $0 !~ /antidome/) print pack(file[p]) "\t" p "\t" pack($0) }' "$WORK/files" - >"$WORK/exes"; cat "$WORK/exes" >"$STATE/programs"
   # Names for the next check. On a Mac, Apple's own parts are left out: its "parsecd" is not the Parsec app
   cut -f1 "$WORK/exes" | sed 's/ (deleted)$//' | { if [ $SYSTEM = mac ]; then grep -Ev '^/(System|usr/libexec|usr/sbin|usr/bin|sbin|bin)/'; else cat; awk -F'\t' '$1 ~ /\/(ba|da|z|k)?sh$|\/python[0-9.]*$|\/perl$|\/node$/ { n = split($3, a, " "); for (i = 2; i <= n; i++) if (a[i] ~ /^\//) { print a[i]; break } }' "$WORK/exes"; fi; } | sed 's#.*/##' | sort -u >"$STATE/running"
   # Linux: programs without a file, and programs that pretend to be the core of Linux
@@ -384,7 +387,7 @@ installed_names() {
 }
 find_programs() {
   local kind name hit title why say pattern
-  installed_names | sort -u >"$WORK/apps"; cat "$STATE/running" >"$WORK/running"
+  installed_names | sort -u >"$WORK/apps"; cat "$STATE/running" >"$WORK/running"; cut -f1 "$STATE/started" | grep '^/' | sed 's#.*/##' | sort -u >"$WORK/waiting"
   # Compares every known remote-control tool with everything installed or running, in one go
   while IFS=$T read -r kind name hit; do
     work_machine && [ "$kind" = admin ] && continue
@@ -396,14 +399,15 @@ find_programs() {
     finding "remote:$name" "$([ "$kind" = rat ] && echo Danger || echo Suspicious)" "$title" "$name ($hit)" "$why; fine if you or someone you trust set it up. If a stranger on the phone asked you to install it, treat this computer as broken into" 'ask the user if they know it. If not: disconnect from the internet, remove the program, then change passwords from another device' ''
   done < <(awk -F'\t' '
     function flat(s) { s = tolower(s); gsub(/ /, "", s); return s }
-    FILENAME == ARGV[1] { app[flat($0)] = 1; next } FILENAME == ARGV[2] { run[flat($0)] = 1; next } /^#/ { next }
+    FILENAME == ARGV[1] { app[flat($0)] = 1; next } FILENAME == ARGV[2] { run[flat($0)] = 1; next } FILENAME == ARGV[3] { wait[flat($0)] = 1; next } /^#/ { next }
     { name = $2; sub(/ \(.*\)$/, "", name); if (length(name) < 6 || name ~ /^(Remotely|RemoteView|Any Support|ConnectWise|Quest KACE Agent|Domotz)$/) next
       rx = flat(name); gsub(/[.+]/, "\\\\&", rx); rx = "^" rx "([-_]?(client|agent|host|streamer|desktop|service|server|daemon|bin))?d?$"; hit = ""
       for (a in app) if (a ~ rx) { hit = "installed"; break }
       for (a in run) if (a ~ rx) { hit = hit (hit ? ", " : "") "running right now"; break }
-      if (hit) print $1 "\t" name "\t" hit }' "$WORK/apps" "$WORK/running" "$DATA/remote-tools.tsv")
+      if (hit !~ /running/) for (a in wait) if (a ~ rx) { hit = hit (hit ? ", " : "") "starts by itself"; break }
+      if (hit) print $1 "\t" name "\t" hit }' "$WORK/apps" "$WORK/running" "$WORK/waiting" "$DATA/remote-tools.tsv")
   while IFS=$T read -r kind pattern say; do
-    hit=$(cat "$WORK/apps" "$WORK/running" | grep -Ei -- "$pattern" | sort -u | head -4 | paste -sd, -); [ -n "$hit" ] || continue
+    hit=$(cat "$WORK/apps" "$WORK/running" "$WORK/waiting" | grep -Ei -- "$pattern" | sort -u | head -4 | paste -sd, -); [ -n "$hit" ] || continue
     case $kind in miner) title='Cryptocurrency miner' ;; crack) title='Tool for using paid software without a licence' ;; sharing) title='Program that rents out your internet connection' ;; watching) title='Program that watches what someone does' ;; cleaner) title='Clean-up program' ;; bundled) title='Program that usually sneaks in with others' ;; *) continue ;; esac
     finding "unwanted:$kind" "$([ "$kind" = cleaner ] && echo 'Tidy up' || echo Suspicious)" "$title" "$hit" "$(printf '%s' "$say" | awk '{ sub(/this PC/, "this computer"); print tolower(substr($0, 1, 1)) substr($0, 2) }')" "remove it if the user doesn't want it" ''
   done < <(grep -v '^#' "$DATA/unwanted.tsv")

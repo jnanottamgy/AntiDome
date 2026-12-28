@@ -1,6 +1,6 @@
-# Judging a suspicious item
+# Judging
 
-`show N` gives you the evidence. You decide what it means. The goal is to be right, not to find something.
+`show N` and `read PATH` give you the evidence. You decide what it means. The goal is to be right, not to find something.
 
 ## Four questions
 
@@ -8,6 +8,22 @@
 2. **Who made it, and do they stand behind it?** "Signed by" a company you know, matching what the program claims to be, is good evidence. Unsigned is common for small honest tools and proves nothing alone.
 3. **How does it start?** Honest programs start from the usual places, under their own name. Hiding, scrambling and copying a Windows name are choices somebody made.
 4. **Where did it come from, and when?** Did it arrive the day the trouble began, or together with a "free" version of something paid?
+
+## What to make of `look`
+
+| Part | Worth asking about |
+|---|---|
+| Starts by itself | Copies files or sends data somewhere: `curl`, `rclone`, `rsync`, `robocopy`. A helpful name on something nobody installed: optimizer, helper, updater. Where does its script lead? `read` it |
+| Quiet settings: mail | A rule that forwards and deletes, or hides mail about payments. This is how invoice fraud works |
+| Quiet settings: browser | All traffic through somebody's server. Warnings about bad websites switched off. An add-on that was put in from outside, or starts a program |
+| Quiet settings: AI tools | Orders to use other bank details, to keep quiet, to send or run something. A connection to an unknown web address. Running commands without asking |
+| Quiet settings: tools | Packages or AI traffic fetched through an unknown server |
+| Remote access | Set up so that others get in without the user agreeing |
+| Downloads | A web page that asks for a password. An "update" or invoice that is a script or program. Cracked software |
+| Programs | Far out of date: browser, Java, Zoom, VLC, office, PDF reader. "Cleaners", "boosters", unknown VPNs, two antivirus programs |
+| Logs | A backup that has been failing for months |
+
+Things that arrived within days of each other often belong together. Look at the dates.
 
 ## Usually fine
 

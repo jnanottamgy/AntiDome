@@ -1,7 +1,7 @@
 # Loopholes: is a door open?
 
 function Test-Protection {
-    $work = $State.machine.work; $mp = Get-MpComputerStatus
+    Use Defender; $work = $State.machine.work; $mp = Get-MpComputerStatus
     $products = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct)
     $live = @($products | Where-Object { $_.productState -band 0x1000 } | ForEach-Object { $_.displayName } | Select-Object -Unique)
     $defender = $mp -and $mp.AntivirusEnabled -and $mp.RealTimeProtectionEnabled
@@ -123,6 +123,7 @@ function Test-Apps($Apps) {
 $Doors = @{ 21 = 'file transfer (FTP)'; 22 = 'SSH, a remote command line'; 23 = 'Telnet, a remote command line without encryption'; 5900 = 'VNC screen sharing'; 5985 = 'Windows remote management'; 5986 = 'Windows remote management'; 2375 = 'Docker, with full control'; 1433 = 'a database'; 3306 = 'a database'; 5432 = 'a database'; 27017 = 'a database'; 6379 = 'a database'; 9200 = 'a database'; 11434 = 'Ollama, a local AI'; 1234 = 'LM Studio, a local AI'; 18789 = 'OpenClaw, an AI agent'; 7860 = 'an AI web page'; 8188 = 'ComfyUI, an AI tool' }
 
 function Test-WaysIn {
+    Use NetTCPIP, SmbShare, Microsoft.PowerShell.LocalAccounts
     $ts = 'HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server'
     if ([int](Get-Reg $ts 'fDenyTSConnections') -eq 0 -and $null -ne (Get-Reg $ts 'fDenyTSConnections') -and $State.machine.edition -notmatch '^Core') { Add-Finding 'remote-desktop' 'Weak spot' 'Remote Desktop is on' '' @('someone who learns your password can use this PC from anywhere it can be reached', $(if ((Get-Reg "$ts\WinStations\RDP-Tcp" 'UserAuthentication') -eq 0) { 'and it does not check who they are before showing the login screen' })) 'turn it off if nobody uses it. Can be undone' @(@{ type = 'reg-set'; key = $ts; name = 'fDenyTSConnections'; value = 1 }) }
     $smb = 'HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters'
@@ -157,6 +158,7 @@ $Guarded = '(?i)(microsoft|windowsupdate|windows|bing|live|office|google|gstatic
 $KnownDns = '^(1\.1\.1\.[123]|1\.0\.0\.[123]|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.(9|10|11)|149\.112\.112\.\d+|208\.67\.2(22|20)\.\d+|94\.140\.1[45]\.\d+|76\.76\.(2|10)\.\d+|185\.228\.16[89]\.\d+|64\.6\.6[45]\.6|4\.2\.2\.[1-6]|156\.154\.7[01]\.\d+|194\.242\.2\.\d+|45\.90\.(28|30)\.\d+)$'
 
 function Test-Internet {
+    Use NetTCPIP
     # The hosts file can quietly send web addresses to the wrong place
     $path = "$Win\System32\drivers\etc\hosts"; $bad = @(); $blocked = @()
     foreach ($l in @(try { [IO.File]::ReadAllLines($path) } catch { })) {
