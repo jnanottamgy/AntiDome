@@ -15,7 +15,7 @@
 1. Scan a clean machine. Nothing may be rated Danger.
 2. Plant the fakes, listed in `windows/fakes.ps1` and at the top of `unix/run.sh`.
 3. Scan again. Compare everything before and after: looking must change nothing.
-4. Every fake must be found, with at least the rating it deserves.
+4. Every fake must be found, with at least the rating it deserves. Some can't be judged by rules, such as a mail rule that forwards invoices. `look` has to show those, so the AI can judge them.
 5. Fix the ones that can be undone, check that each is gone, undo them all, and compare again: every file, date and setting must be exactly as it was.
 6. Clean up.
 

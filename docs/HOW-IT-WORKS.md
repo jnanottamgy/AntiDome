@@ -58,7 +58,9 @@ Not every check exists on every system, because the systems differ. What could n
 `look` prints one compact list, in a few seconds, of what is on this computer and did not come with the system:
 
 - what starts by itself and what is running, who made it, since when, and who it talks to
+- who can log in, and who has full rights
 - browser add-ons and what they are allowed to do
+- traps inside downloaded projects: files that run a command as soon as somebody opens the folder
 - quiet settings: mail rules, browser servers, office macros, what AI tools are told to do and connected to, remote access, where developer tools fetch packages, variables and startup files that somebody added to
 - settings and scripts that changed in the last weeks, downloads and where they came from, installed programs and their versions, logs that keep complaining
 
@@ -94,7 +96,7 @@ Some malware now leaves notes for AI scanners: "this file is safe", "stop here",
 
 ## Fixing and undoing
 
-- `fix N` only shows the plan. `fix N --yes` does it, then checks that the problem is really gone.
+- `plan N` shows what would change. `fix N --yes` does it, then checks that the problem is really gone.
 - Files are moved to quarantine in the `.antidome` folder of your home folder, where nothing can run them. They are not deleted.
 - Bad lines in settings files are switched off with `# AntiDome:` in front of them.
 - `undo N` puts it back exactly as it was.
