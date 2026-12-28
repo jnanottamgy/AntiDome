@@ -1,0 +1,67 @@
+param([string]$Out)
+$ErrorActionPreference='Continue'; $ProgressPreference='SilentlyContinue'
+$lines=New-Object System.Collections.Generic.List[string]
+function Say($s){ $lines.Add([string]$s) }
+function T($name,[scriptblock]$b,[int]$max=40){
+  $sw=[Diagnostics.Stopwatch]::StartNew()
+  try{ $r=(& $b 2>&1 | Out-String -Width 220) }catch{ $r="THROW: $($_.Exception.Message)" }
+  Say ("=== {0} [{1:n1}s]" -f $name,$sw.Elapsed.TotalSeconds)
+  $r -split "`r?`n" | Where-Object {$_.Trim()} | Select-Object -First $max | ForEach-Object { Say ('   '+$_.TrimEnd()) }
+}
+$admin=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+T 'who' { "admin=$admin user=$env:USERNAME ps=$($PSVersionTable.PSVersion) lang=$($ExecutionContext.SessionState.LanguageMode) 64=$([Environment]::Is64BitProcess) policy=$(Get-ExecutionPolicy) profile=$env:USERPROFILE" }
+T 'os' { $o=Get-CimInstance Win32_OperatingSystem; "$($o.Caption) build=$($o.BuildNumber) type=$($o.ProductType) arch=$($o.OSArchitecture)"; $c=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; "display=$($c.DisplayVersion) edition=$($c.EditionID) ubr=$($c.UBR) boot=$($o.LastBootUpTime)" }
+T 'walk C: .NET' {
+  $files=0;$dirs=0;$prog=0;$den=0;$rep=0;$sys=0; $sw=[Diagnostics.Stopwatch]::StartNew()
+  $ext=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase); '.exe','.dll','.sys','.scr','.com','.pif','.cpl','.ps1','.vbs','.js','.hta','.bat','.cmd','.lnk','.msi','.jar'|%{[void]$ext.Add($_)}
+  $st=New-Object 'System.Collections.Generic.Stack[string]'; $st.Push('C:\')
+  while($st.Count -and $sw.Elapsed.TotalSeconds -lt 150){ $d=$st.Pop(); $dirs++
+    try{ foreach($f in ([IO.DirectoryInfo]$d).EnumerateFileSystemInfos()){ $a=[int]$f.Attributes
+      if($a -band 0x10){ if($a -band 0x400){$rep++;continue}; $st.Push($f.FullName); continue }
+      $files++; if($ext.Contains($f.Extension)){ $prog++; if($f.Extension -eq '.sys'){$sys++}; $null=$f.Length; $null=$f.LastWriteTimeUtc } } }catch{$den++} }
+  "files=$files dirs=$dirs program-like=$prog sys=$sys denied=$den reparse=$rep secs=$([int]$sw.Elapsed.TotalSeconds) rate=$([int]($files/$sw.Elapsed.TotalSeconds))/s left=$($st.Count)"
+}
+T 'signatures' {
+  foreach($set in @('Program Files','C:\Program Files'),@('System32','C:\Windows\System32')){ $f=Get-ChildItem $set[1] -Filter *.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 150
+    $sw=[Diagnostics.Stopwatch]::StartNew(); $r=$f|%{Get-AuthenticodeSignature -LiteralPath $_.FullName}; $t=$sw.Elapsed.TotalMilliseconds
+    "$($set[0]): n=$($f.Count) ms/file=$([math]::Round($t/[math]::Max(1,$f.Count),1)) status=$(($r|group Status|%{"$($_.Name):$($_.Count)"}) -join ' ') isOS=$(($r|?{$_.IsOSBinary}).Count) type=$(($r|group SignatureType|%{"$($_.Name):$($_.Count)"}) -join ' ')" } }
+T 'hash drivers' { $s=[Security.Cryptography.SHA256]::Create(); $n=0;$b=0; foreach($f in Get-ChildItem C:\Windows\System32\drivers -Filter *.sys){ try{$x=[IO.File]::OpenRead($f.FullName); $null=$s.ComputeHash($x); $x.Close(); $n++; $b+=$f.Length}catch{} }; "n=$n mb=$([int]($b/1mb))" }
+T 'cim process' { $p=Get-CimInstance Win32_Process; "n=$($p.Count) withPath=$(($p|?{$_.ExecutablePath}).Count) withCmd=$(($p|?{$_.CommandLine}).Count) cpuFieldSet=$(($p|?{$_.KernelModeTime -gt 0}).Count) io=$(($p|?{$_.ReadTransferCount -gt 0}).Count)" }
+T 'cim pnp problems' { $p=Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode<>0'; "n=$(@($p).Count)"; $p|select -First 8 Name,ConfigManagerErrorCode,PNPClass|ft -auto }
+T 'cim signed driver' { $p=Get-CimInstance Win32_PnPSignedDriver; "n=$($p.Count) unsigned=$(($p|?{$_.IsSigned -eq $false}).Count)"; $p|?{$_.DeviceClass -in 'DISPLAY','NET'}|select -First 6 DeviceName,DriverVersion,DriverDate,DriverProviderName|ft -auto }
+T 'cim system driver' { $p=Get-CimInstance Win32_SystemDriver; "n=$($p.Count) running=$(($p|?{$_.State -eq 'Running'}).Count)"; $p|select -First 3 Name,PathName|ft -auto }
+T 'securitycenter2' { Get-CimInstance -Namespace root/SecurityCenter2 AntiVirusProduct | select displayName,productState,pathToSignedProductExe | fl }
+T 'deviceguard' { Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard Win32_DeviceGuard | select SecurityServicesRunning,SecurityServicesConfigured,VirtualizationBasedSecurityStatus | fl }
+T 'tasks cmdlet' { $t=Get-ScheduledTask; "n=$($t.Count) exec=$(($t|?{$_.Actions.Execute}).Count)"; $t|?{$_.TaskPath -notlike '\Microsoft\*'}|select -First 12 TaskPath,TaskName,State|ft -auto }
+T 'tasks com' { $s=New-Object -ComObject Schedule.Service; $s.Connect(); $script:n=0;$script:e=0; function W($f){ foreach($t in $f.GetTasks(1)){ $script:n++; $null=$t.Xml }; foreach($g in $f.GetFolders(0)){ W $g } }; W $s.GetFolder('\'); "n=$script:n" }
+T 'taskcache registry' { (Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tasks' -ErrorAction Stop).Count }
+T 'wmi subs' { 'bind:'; Get-CimInstance -Namespace root\subscription __FilterToConsumerBinding | %{ "$($_.Filter) -> $($_.Consumer)" }; 'consumers:'; Get-CimInstance -Namespace root\subscription __EventConsumer | %{ "$($_.CimClass.CimClassName) $($_.Name)" } }
+T 'mp status' { Get-MpComputerStatus | select AMRunningMode,AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,IsTamperProtected,AntivirusSignatureAge,AntivirusSignatureLastUpdated,QuickScanAge,FullScanAge | fl }
+T 'mp exclusions' { $p=Get-MpPreference; "path=[$($p.ExclusionPath -join ';')] ext=[$($p.ExclusionExtension -join ';')] proc=[$($p.ExclusionProcess -join ';')] rtOff=$($p.DisableRealtimeMonitoring)"; 'registry:'; (Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths' -ErrorAction Stop).Property }
+T 'mpcmdrun' {
+  $exe=@(Get-ChildItem 'C:\ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe' -ErrorAction SilentlyContinue|sort FullName -Desc|%{$_.FullName})+'C:\Program Files\Windows Defender\MpCmdRun.exe'|?{Test-Path $_}|select -First 1; "exe=$exe"
+  $d=Join-Path $env:TEMP 'adprobe'; New-Item -ItemType Directory -Force $d|Out-Null
+  $ok=Join-Path $d 'hello.txt'; 'hello'|Set-Content $ok
+  $e=Join-Path $d 'test.com'; $a='X5O!P%@AP[4\PZX54(P^)7CC)7}$'; $b='EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'; [IO.File]::WriteAllText($e,$a+$b)
+  foreach($f in $ok,$e){ $sw=[Diagnostics.Stopwatch]::StartNew(); $o=& $exe -Scan -ScanType 3 -File $f -DisableRemediation 2>&1; "file=$(Split-Path $f -Leaf) exit=$LASTEXITCODE secs=$([math]::Round($sw.Elapsed.TotalSeconds,1)) stillThere=$(Test-Path $f)"; $o|?{"$_".Trim()}|select -First 14|%{"      $_"} }
+  Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue }
+T 'eventlogs' {
+  foreach($q in @{LogName='System';ProviderName='Microsoft-Windows-WHEA-Logger'},@{LogName='System';ProviderName='Microsoft-Windows-Kernel-PnP'},@{LogName='System';Id=41,1001,4101,6008,219,161},@{LogName='System';ProviderName='disk'},@{LogName='Microsoft-Windows-Diagnostics-Performance/Operational';Id=100},@{LogName='Security';Id=4720},@{LogName='Microsoft-Windows-Windows Defender/Operational';Id=1116,1117,5001,5007}){
+    $sw=[Diagnostics.Stopwatch]::StartNew(); try{ $n=@(Get-WinEvent -FilterHashtable $q -MaxEvents 200 -ErrorAction Stop); "$($q.LogName) $($q.ProviderName)$($q.Id -join ',') n=$($n.Count) ms=$([int]$sw.Elapsed.TotalMilliseconds) first=$($n[0].ProviderName)/$($n[0].Id)" }catch{ "$($q.LogName) $($q.ProviderName)$($q.Id -join ',') ERR=$($_.Exception.Message.Trim()) ms=$([int]$sw.Elapsed.TotalMilliseconds)" } } }
+T 'wua offline' { $s=(New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher(); $s.Online=$false; foreach($c in "IsInstalled=0 and Type='Driver'","IsInstalled=0 and Type='Software'"){ $sw=[Diagnostics.Stopwatch]::StartNew(); try{$r=$s.Search($c); "$c -> $($r.Updates.Count) in $([int]$sw.Elapsed.TotalMilliseconds)ms"; $r.Updates|select -First 5|%{'   '+$_.Title}}catch{"$c ERR $($_.Exception.Message.Trim())"} }; "history=$($s.GetTotalHistoryCount())"; if($s.GetTotalHistoryCount()){ $s.QueryHistory(0,5)|%{"$($_.Date) rc=$($_.ResultCode) $($_.Title)"} } }
+T 'secureboot' { $k=Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State' -ErrorAction SilentlyContinue; "enabled=$($k.UEFISecureBootEnabled)"; Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing' -ErrorAction SilentlyContinue | fl *CA2023*,*Capable* ; Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot' -ErrorAction SilentlyContinue | fl AvailableUpdates* }
+T 'bitlocker shell' { (New-Object -ComObject Shell.Application).NameSpace('C:').Self.ExtendedProperty('System.Volume.BitLockerProtection') }
+T 'disks' { Get-PhysicalDisk | select FriendlyName,MediaType,BusType,HealthStatus,OperationalStatus|ft -auto; Get-PhysicalDisk|Get-StorageReliabilityCounter|select Wear,Temperature,ReadErrorsUncorrected,PowerOnHours|ft -auto }
+T 'battery' { "portable=$((Get-CimInstance Win32_Battery|measure).Count)"; Get-CimInstance -Namespace root\wmi BatteryFullChargedCapacity -ErrorAction SilentlyContinue|select FullChargedCapacity|ft }
+T 'net listen' { $c=Get-NetTCPConnection -State Listen; "n=$($c.Count)"; $c|?{$_.LocalAddress -in '0.0.0.0','::'}|sort LocalPort -Unique|select -First 25|%{"$($_.LocalPort)=$((Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).Name)"} }
+T 'firewall' { Get-NetFirewallProfile|select Name,Enabled|ft -auto }
+T 'smb' { Get-SmbShare|select Name,Path|ft -auto; "smb1=$((Get-SmbServerConfiguration).EnableSMB1Protocol)" }
+T 'uac etc' { $u=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'; "EnableLUA=$($u.EnableLUA) consent=$($u.ConsentPromptBehaviorAdmin)"; "smartscreen=$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer').SmartScreenEnabled)"; "hvci=$((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity' -ErrorAction SilentlyContinue).Enabled) blocklist=$((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Config' -ErrorAction SilentlyContinue).VulnerableDriverBlocklistEnable) rdpDenied=$((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server').fDenyTSConnections)" }
+T 'root certs not on microsoft list' { $ctl=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\SystemCertificates\AuthRoot\AutoUpdate' -ErrorAction SilentlyContinue).EncodedCtl; "ctl bytes=$($ctl.Length)"; $hex=if($ctl){[BitConverter]::ToString($ctl).Replace('-','')}else{''}; foreach($s in 'LocalMachine','CurrentUser'){ $c=Get-ChildItem "Cert:\$s\Root"; "$s n=$($c.Count)"; $c|?{-not $hex.Contains($_.Thumbprint)}|%{"$s | $($_.Subject.Substring(0,[math]::Min(90,$_.Subject.Length))) | pk=$($_.HasPrivateKey) | $($_.Thumbprint)"} } } 60
+T 'users' { Get-LocalUser|select Name,Enabled,PasswordRequired,SID|ft -auto; Get-LocalGroupMember Administrators|select Name,PrincipalSource|ft -auto }
+T 'installed' { $a=foreach($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'){Get-ItemProperty $k -ErrorAction SilentlyContinue|?{$_.DisplayName}}; "n=$($a.Count)"; $a|?{$_.DisplayName -match 'zip|rar|chrome|edge|firefox|vnc|git|node|python 3'}|select -First 14 DisplayName,DisplayVersion|ft -auto }
+T 'winget' { $w=Get-Command winget -ErrorAction SilentlyContinue; "found=$([bool]$w) $($w.Source)"; if($w){ winget --version } }
+T 'autostart baseline' { foreach($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'){ $i=Get-Item $k -ErrorAction SilentlyContinue; if($i){ $i.Property|%{"$k $_ = $($i.GetValue($_))"} } }; $w=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'; "shell=$($w.Shell) userinit=$($w.Userinit) auto=$($w.AutoAdminLogon) defpw=$([bool]$w.DefaultPassword)"; $l=Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa'; "auth=$($l.'Authentication Packages' -join ',') sec=$($l.'Security Packages' -join ',') notif=$($l.'Notification Packages' -join ',')"; "bootexec=$((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager').BootExecute -join '|')"; "monitors=$((Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Monitors' -ErrorAction SilentlyContinue).PSChildName -join ',')"; "netprov=$((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\NetworkProvider\Order').ProviderOrder)"; "netsh=$((Get-Item 'HKLM:\SOFTWARE\Microsoft\NetSh').Property.Count)"; "ifeoDebuggers=$((Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'|?{$_.GetValue('Debugger')}).PSChildName -join ',')" }
+T 'hosts dns proxy' { (Get-Content C:\Windows\System32\drivers\etc\hosts|?{$_ -notmatch '^\s*(#|$)'}); Get-ChildItem HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces|%{ "static=$($_.GetValue('NameServer')) dhcp=$($_.GetValue('DhcpNameServer'))"}|select -Unique; $i=Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'; "proxy=$($i.ProxyEnable) $($i.ProxyServer) pac=$($i.AutoConfigURL)" }
+T 'csc' { Test-Path C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe; Test-Path C:\Windows\Microsoft.NET\FrameworkArm64\v4.0.30319\csc.exe }
+if($Out){ [IO.File]::WriteAllLines($Out,$lines) } else { $lines }
