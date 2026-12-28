@@ -123,9 +123,8 @@ look() {
   find "$ME/Documents" "$ME/Downloads" "$ME/Desktop" -maxdepth 5 -type f \( -iname '*.docm' -o -iname '*.dotm' -o -iname '*.xlsm' -o -iname '*.xlam' -o -iname '*.xlsb' -o -iname '*.pptm' -o -iname '*.doc' -o -iname '*.xls' -o -iname '*.ods' -o -iname '*.odt' \) -size -30000k 2>/dev/null | newest_first | head -60 | while IFS= read -r f; do n=$(macro_words "$f"); [ -n "$n" ] && echo "$(day_of "$f") $f: $n"; done | part 'DOCUMENTS WITH MACROS, small programs inside a document' 8 230
   # Programs that no update service of the system looks after
   other_programs 2>/dev/null | part 'PROGRAMS THAT DID NOT COME WITH THE SYSTEM' 40 400
-  # What fills the disk
-  find "$ME" -xdev -type f -size +700000k 2>/dev/null | head -200 >"$WORK/big"
-  [ -s "$WORK/big" ] && tr '\n' '\000' <"$WORK/big" | xargs -0 du -m 2>/dev/null | sort -rn | head -6 | while read -r n f; do echo "$((n / 1024)).$((n % 1024 * 10 / 1024)) GB, last changed $(day_of "$f"): $f"; done | part 'BIGGEST FILES' 6
+  # What fills the disk, as noticed on the way through every folder
+  [ -s "$STATE/big" ] && sort -u "$STATE/big" | tr '\n' '\000' | xargs -0 du -m 2>/dev/null | sort -rn | head -6 | while read -r n f; do echo "$((n / 1024)).$((n % 1024 * 10 / 1024)) GB, last changed $(day_of "$f"): $f"; done | part 'BIGGEST FILES' 6
   # The names of everything in the places where programs keep their things. An unknown name is worth a closer look
   for d in "$ME" "$ME/.config" "$ME/.local/share" "$ME/Library/Application Support"; do
     [ -d "$d" ] || continue; line=$(LC_ALL=C ls -At "$d" 2>/dev/null | grep -Evx 'Desktop|Documents|Downloads|Music|Pictures|Public|Templates|Videos|Movies|Library|\.(bash_history|bash_logout|bashrc|bash_profile|profile|zshrc|zsh_history|zsh_sessions|cache|config|local|ssh|antidome|agents|sudo_as_admin_successful|DS_Store|Trash|CFUserTextEncoding|lesshst|viminfo|wget-hsts|localized)|com\.apple\..*|AddressBook|CallHistory.*|CloudDocs|Knowledge|Animoji|FaceTime|icdd|icloudmail.*|SyncServices|CrashReporter|DifferentialPrivacy|FileProvider|App Store|Apple|iCloud|locationaccessstored|videosubscriptionsd|identityservicesd|tipsd|homeenergyd|networkserviceproxy|contactsd|baseband.*|privatecloudcomputed|accountsd|default\.store.*' | head -60 | tr '\n' '\001'); [ -n "$line" ] && printf '%s:\001%s\n' "$d" "${line%?}"

@@ -92,7 +92,7 @@ trap finish EXIT
 trap 'exit 130' INT TERM
 
 # Notes are small text files with one fact per line and tabs between the parts.
-for f in findings others signs links numbers left good gaps queue before actions started judged running programs lists; do [ -f "$STATE/$f" ] || : >"$STATE/$f"; done
+for f in findings others signs links numbers left good gaps queue before actions started judged running programs lists big; do [ -f "$STATE/$f" ] || : >"$STATE/$f"; done
 get() { sed -n "s/^$1=//p" "$STATE/progress" 2>/dev/null | tail -1; }
 put() { { grep -v "^$1=" "$STATE/progress" 2>/dev/null; echo "$1=$2"; } >"$WORK/progress"; cat "$WORK/progress" >"$STATE/progress"; }
 
@@ -191,7 +191,7 @@ scan() {
   if [ -z "$FRESH" ] && [ "${step:-0}" -ge $ALL_STEPS ] && [ $(($(now) - ${done_at:-0})) -lt 3600 ]; then return; fi
   if [ -n "$FRESH" ] || [ -z "$step" ] || [ "$step" -ge $ALL_STEPS ]; then
     if [ -n "$step" ]; then cut -f1 "$STATE/findings" >"$STATE/before"; [ -s "$STATE/before" ] || echo none >"$STATE/before"; fi
-    for f in findings others signs links good gaps queue started judged programs lists; do : >"$STATE/$f"; done
+    for f in findings others signs links good gaps queue started judged programs lists big; do : >"$STATE/$f"; done
     printf 'step=0\nfiles=0\nstarted=%s\n' "$(now)" >"$STATE/progress"; step=0
   fi
   put admin "$ADMIN"

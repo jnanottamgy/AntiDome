@@ -481,8 +481,8 @@ SKIP='-path /proc -o -path /sys -o -path /dev -o -path /run -o -path /System -o 
 RANSOM_NOTE='^[!_ .-]*(how[ _-]?to[ _-]?(decrypt|recover|restore|get)|decrypt[ _-]?(instructions?|files?|info|me)|recover(y)?[ _-]?(your[ _-]?|my[ _-]?)?(files?|data|instructions?)|restore[ _-]?(your[ _-]?|my[ _-]?)?files|your[ _-]?files[ _-]?(are|have)|read[ _-]?me[ _-]?(for[ _-]?|to[ _-]?)?(decrypt|unlock|recover|restore|now)).*[.](txt|html?|rtf|bmp|png)$'
 PASSWORD_LIST='^((all|my|browser|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari)[ _-]?)*(passwords?|passwd|passes|cookies?|autofills?|(credit)?[ _-]?cards?|wallets?|seed[ _-]?phrases?|recovery[ _-]?(codes?|phrase)|discord[ _-]?tokens?|tokens?|logins?|user[ _-]?information|system[ _-]?info)([ _(-].*)?[.](txt|csv|log|docx?|xlsx?|rtf|odt|ods)$'
 look_in() { # FOLDER
-  find "$1" \( $SKIP -o -path "$STATE" -o -path "$SKILL" \) -prune -o -type f \( -perm -4000 -exec printf 'RIGHTS%s\0' {} \; -o -print0 \) 2>/dev/null | LC_ALL=C tr '\n\000' '\001\n' | LC_ALL=C RX="$DISGUISE" RN="$RANSOM_NOTE" PL="$PASSWORD_LIST" awk '
-    BEGIN { rx = ENVIRON["RX"] } { n++ } /^RIGHTS\// { print "rights\t" substr($0, 7); next } /\/node_modules\/(@[^\/]+\/)?[^\/]+\/package\.json$/ { print "npm\t" $0; next }
+  find "$1" \( $SKIP -o -path "$STATE" -o -path "$SKILL" \) -prune -o -type f \( ! -size +700000k -o -exec printf 'BIG%s\0' {} \; \) \( -perm -4000 -exec printf 'RIGHTS%s\0' {} \; -o -print0 \) 2>/dev/null | LC_ALL=C tr '\n\000' '\001\n' | LC_ALL=C RX="$DISGUISE" RN="$RANSOM_NOTE" PL="$PASSWORD_LIST" awk '
+    BEGIN { rx = ENVIRON["RX"] } /^BIG\// { print "big\t" substr($0, 4); next } { n++ } /^RIGHTS\// { print "rights\t" substr($0, 7); next } /\/node_modules\/(@[^\/]+\/)?[^\/]+\/package\.json$/ { print "npm\t" $0; next }
     /\/site-packages\/[^\/]+\.dist-info\/METADATA$/ { print "pip\t" $0; next }
     /\/discord_desktop_core\/index\.js$/ { print "discord\t" $0; next }
     /\/\.(vscode[a-z-]*|cursor|windsurf)\/extensions\/[^\/]+\/package\.json$/ { print "editor\t" $0; next } { f = $0; sub(/.*\//, "", f); l = tolower(f) }
@@ -571,7 +571,7 @@ search_drives() {
     wait $job 2>/dev/null
     [ $SYSTEM = linux ] && while IFS= read -r out; do sign "$out" rights 60 'gives full control of this computer to whoever starts it'; name_signs "$out" | add_signs "$out"; done < <(awk -F'\t' '$1 == "rights" { print $2 }' "$WORK/look" | unowned)
     npm_packages; notable_files; squatters
-    while IFS=$T read -r n out; do case $n in count) put files $(($(get files) + out)) ;; look) out=$(printf '%s' "$out" | tr '\001' '\n'); case $out in /usr/share/* | /usr/lib/* | /usr/src/* | */node_modules/* | */site-packages/* | */.git/*) continue ;; esac; name_signs "$out" | add_signs "$out"; [ $SYSTEM = linux ] && [ -x "$out" ] && sign "$out" signature 25 'nobody vouches for it' ;; esac; done <"$WORK/look"
+    while IFS=$T read -r n out; do case $n in count) put files $(($(get files) + out)) ;; big) echo "$out" >>"$STATE/big" ;; look) out=$(printf '%s' "$out" | tr '\001' '\n'); case $out in /usr/share/* | /usr/lib/* | /usr/src/* | */node_modules/* | */site-packages/* | */.git/*) continue ;; esac; name_signs "$out" | add_signs "$out"; [ $SYSTEM = linux ] && [ -x "$out" ] && sign "$out" signature 25 'nobody vouches for it' ;; esac; done <"$WORK/look"
     tail -n +2 "$STATE/queue" >"$WORK/q"; cat "$WORK/q" >"$STATE/queue"
   done
   [ -n "$ADMIN" ] || gap 'Folders of other users and the system' 'needs admin rights'
