@@ -113,15 +113,17 @@ words_of() {
       else { t = t c; has = 1 } }
     if (has) print t }'
 }
+WORKS_ON='^(curl|wget|aria2c|git|tar|zip|gzip|base64|openssl|scp|rsync|tee|cat|cp|mv|rm|mkdir|chmod|touch|sed|g?awk|grep|echo|printf)$'   # tools that do something with a file, but do not run it
 main_file() {
-  local w first='' n=0
+  local w first='' n=0 only=''
   while IFS= read -r w; do
     n=$((n + 1)); [ $n -gt 12 ] && break
     if [ $n = 1 ]; then case $w in */* | *=* | -*) ;; *) command -v "$w" >/dev/null 2>&1 || return ;; esac; fi   # that program is not here. What follows is what it would work on
     case $w in -* | *=* | /dev/[!s]* | /dev/s[!h]* | /proc/* | /sys/*) continue ;; '~/'*) w=$ME/${w#\~/} ;; esac   # devices are not programs. /dev/shm is a folder
     case $w in /*) ;; *) [ -z "$first" ] && w=$(command -v "$w" 2>/dev/null) || continue; case $w in /*) ;; *) continue ;; esac ;; esac
     [ -d "$w" ] && continue   # a folder is what the program works on, never the program
-    if printf '%s' "${w##*/}" | grep -Eq "$TOOLS"; then first=${first:-$w}; continue; fi
+    if printf '%s' "${w##*/}" | grep -Eq "$TOOLS"; then first=${first:-$w}; if printf '%s' "${w##*/}" | grep -Eq "$WORKS_ON"; then only=yes; else only=''; fi; continue; fi
+    [ -n "$only" ] && [ ! -x "$w" ] && continue   # "touch /some/file" is no reason to call that file a program
     printf '%s' "$w"; return
   done < <(words_of "$1")
 }

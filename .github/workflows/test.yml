@@ -48,7 +48,8 @@ jobs:
         include:
           - { name: macOS 26, os: macos-26 }
           - { name: macOS 15, os: macos-15 }
-          - { name: Ubuntu, os: ubuntu-24.04 }
+          - { name: Ubuntu 26.04, os: ubuntu-26.04 }
+          - { name: Ubuntu 24.04, os: ubuntu-24.04 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:

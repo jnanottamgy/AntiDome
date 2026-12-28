@@ -82,7 +82,7 @@ macadmin|m|0|^admins$|Tidy up|0|extra account with admin rights
 "
 program() { # a harmless program that only sleeps
   mkdir -p "$(dirname "$1")"
-  if [ $S = m ]; then [ -x "$LAB/nap" ] || printf '#include <unistd.h>\nint main(void) { sleep(3000); return 0; }\n' | cc -x c - -o "$LAB/nap"; cp "$LAB/nap" "$1"; else cp /bin/sleep "$1"; fi; chmod 755 "$1"
+  if [ $S = m ]; then [ -x "$LAB/nap" ] || printf '#include <unistd.h>\nint main(void) { sleep(3000); return 0; }\n' | cc -x c - -o "$LAB/nap"; cp "$LAB/nap" "$1"; else cp "$(command -v gnusleep || command -v sleep)" "$1"; fi; chmod 755 "$1"
 }
 drop() { local f; for f in "$@"; do case $f in "$HOME"/?* | /tmp/?* | /var/tmp/.ad* | /usr/local/lib/libadfake.so | /opt/anydesk) find "$f" -depth -delete 2>/dev/null ;; esac; done; }
 keep() { [ -e "$1" ] && cp -p "$1" "$LAB/keep-$2" || : >"$LAB/none-$2"; }
@@ -241,14 +241,17 @@ mkdir -p "$HOME/Documents"; for f in "$HOME/Documents" "$HOME"; do o=$(dome plan
 dome fix "$HOME/Documents" /bin/ls --yes >/dev/null; [ -d "$HOME/Documents" ] && [ -x /bin/ls ] || fail 'AntiDome moved a personal folder or a part of the system'
 
 echo; echo '== 6. a flood'   # hundreds of bad files at once, as worms and ransomware leave them. In short runs, so that time runs out in the middle
-flood=300; [ $S = m ] && flood=150; mkdir -p "$DL/flood"; for n in $(seq $flood); do printf '#!/bin/bash\n:\n' >"$DL/flood/invoice$n.pdf.sh"; mkdir "$DL/flood/$n"; echo pay >"$DL/flood/$n/HOW_TO_DECRYPT.txt"; done; echo x | tee "$DL/flood/password-reset-notice.txt" "$DL/flood/login page design.txt" "$DL/flood/how to restore old chairs.txt" >/dev/null; snapshot >"$LAB/before"
+flood=300; [ $S = m ] && flood=150; mkdir -p "$DL/flood"; for n in $(seq $flood); do printf '#!/bin/bash\n:\n' >"$DL/flood/invoice$n.pdf.sh"; mkdir "$DL/flood/$n"; echo pay >"$DL/flood/$n/HOW_TO_DECRYPT.txt"; done; echo x | tee "$DL/flood/password-reset-notice.txt" "$DL/flood/login page design.txt" "$DL/flood/how to restore old chairs.txt" >/dev/null
+[ $S = l ] && [ -n "$ROOT" ] && { $ROOT mkdir -p /etc/systemd/system/adhonest.service.d /var/lib/adhonest; $ROOT touch /var/lib/adhonest/.pool_1; printf '[Service]\nExecStartPre=/usr/bin/touch /var/lib/adhonest/.pool_1\n' | $ROOT tee /etc/systemd/system/adhonest.service.d/override.conf >/dev/null; }   # an honest service with a hidden data file
+snapshot >"$LAB/before"
 t0=$(date +%s); n=0; while [ $n -lt 40 ]; do n=$((n + 1)); if [ $n = 1 ]; then dome scan --fresh --seconds 15 >"$LAB/report"; else dome scan --seconds 15 >"$LAB/report"; fi
   grep -q '^ANTIDOME' "$LAB/report" || fail "a flood of bad files ended scan $n without a report: $(head -1 "$LAB/report")"; grep -q 'FIRST LOOK DONE\|FINISHED\.' "$LAB/report" && break; done
 f=$(awk -F'\t' '$1 ~ /flood\/invoice[0-9]*\.pdf\.sh$/ && $3 ~ /Danger|Suspicious/ { print $2 }' "$ANTIDOME_HOME/findings" | sort -n); echo "  first look after $n runs and $(($(date +%s) - t0)) seconds, $(printf '%s\n' "$f" | grep -c .) of $flood found. Report: $(($(wc -c <"$LAB/report") / 4)) tokens"; grep '^and .* more: ' "$LAB/report" | cut -c1-160 | sed 's/^/  | /'
 [ "$(printf '%s\n' "$f" | grep -c .)" = $flood ] || fail 'not every file of a flood was found'; [ $(($(wc -c <"$LAB/report") / 4)) -gt 2500 ] && fail 'the report of a flood is longer than 2,500 tokens'
-grep -E 'password-reset-notice|login page design|old chairs' "$ANTIDOME_HOME/findings" | cut -c1-200 >"$LAB/false"; [ -s "$LAB/false" ] && { fail 'an ordinary file is called a list of passwords or a ransom note'; cat "$LAB/false"; }
+grep -E 'password-reset-notice|login page design|old chairs|adhonest' "$ANTIDOME_HOME/findings" | cut -c1-200 >"$LAB/false"; [ -s "$LAB/false" ] && { fail 'an ordinary file is taken for something bad'; cat "$LAB/false"; }
 grep -q "ransom:HOW_TO_DECRYPT.txt.*Danger.*in $flood folders" "$ANTIDOME_HOME/findings" || fail 'ransom notes in every folder are not one item'
 r="$(printf '%s\n' "$f" | head -1)-$(printf '%s\n' "$f" | tail -1)"; [ $((${r#*-} - ${r%-*} + 1)) = "$(printf '%s\n' "$f" | grep -c .)" ] || r=$(printf '%s\n' "$f" | paste -sd, -); t0=$(date +%s); for w in fix undo; do n=0 o=''; while [ $n -lt 12 ]; do n=$((n + 1)); o=$(dome $w "$r" $([ $w = fix ] && echo --yes)); case $o in *'Out of time'*) ;; *) break ;; esac; done; echo "  $w ${r:0:30}: $n runs, $(printf '%s\n' "$o" | tail -1 | cut -c1-120)"; [ $w = fix ] && [ -n "$(find "$DL/flood" -name 'invoice*')" ] && fail 'some files of a flood are still there after the fix'; done; same "fixing and undoing a flood ($(($(date +%s) - t0)) seconds)"; drop "$DL/flood"
+[ $S = l ] && [ -n "$ROOT" ] && { $ROOT unlink /var/lib/adhonest/.pool_1; $ROOT rmdir /var/lib/adhonest; $ROOT unlink /etc/systemd/system/adhonest.service.d/override.conf; $ROOT rmdir /etc/systemd/system/adhonest.service.d; }
 
 echo; echo '== 7. cleaning up'; for name in $planted; do take "$name" 2>/dev/null; done
 bad=$(grep -v '^\[' "$ERR" | grep -Ei '(sub\)?|regular )expression|syntax error|(illegal|invalid) option|unexpected|usage:|unbound|command not found|bad (substitution|array)' | sort -u | head -3); [ -n "$bad" ] && fail "a part of the engine broke: $bad"
