@@ -148,8 +148,8 @@ function Test-Internet {
         if ($names -notmatch $Guarded) { continue }
         if ($ip -match '^(0\.0\.0\.0|127\.|::1?$)') { if ($names -match '(?i)(windowsupdate|update\.microsoft|defender|smartscreen|virustotal|malwarebytes|kaspersky|avast|avg|bitdefender|eset|norton|mcafee|sophos|avira|trendmicro|f-secure|drweb)') { $blocked += $l.Trim() } } else { $bad += $l.Trim() }
     }
-    if ($bad) { Add-Finding 'hosts-redirect' 'Danger' 'Well-known websites are being sent to the wrong place' (($bad | Select-Object -First 4) -join '; ') @('the hosts file sends real web addresses to someone else''s computer', 'this is how fake login pages are done') 'remove those lines. Can be undone' @(@{ type = 'hosts-remove'; lines = $bad }) }
-    if ($blocked) { Add-Finding 'hosts-block' 'Suspicious' 'Security websites are blocked on this PC' (($blocked | Select-Object -First 4) -join '; ') @('malware does this so the antivirus cannot update or be downloaded') 'remove those lines. Can be undone' @(@{ type = 'hosts-remove'; lines = $blocked }) }
+    if ($bad) { Add-Finding 'hosts-redirect' 'Danger' 'Well-known websites are being sent to the wrong place' (($bad | Select-Object -First 4) -join '; ') @('the hosts file sends real web addresses to someone else''s computer', 'this is how fake login pages are done') 'switch those lines off. Can be undone' @(@{ type = 'hosts-off'; lines = $bad }) }
+    if ($blocked) { Add-Finding 'hosts-block' 'Suspicious' 'Security websites are blocked on this PC' (($blocked | Select-Object -First 4) -join '; ') @('malware does this so the antivirus cannot update or be downloaded') 'switch those lines off. Can be undone' @(@{ type = 'hosts-off'; lines = $blocked }) }
 
     foreach ($id in Get-SubKeys 'HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces') {
         $k = "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$id"

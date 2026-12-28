@@ -19,6 +19,7 @@ function Compare-Drivers([string[]]$Paths) {
     foreach ($line in Invoke-Many $Paths $hash) {
         $h, $p = "$line" -split '\|', 2; $State.drivers = [int]$State.drivers + 1; $r = $script:BadDrivers[$h]; if (-not $r) { continue }
         if ($r[1] -eq 'malicious') { Add-Sign $p 'proof' 200 'is on the list of drivers made by attackers' }
+        elseif ($p -like "$Win\WinSxS\*" -or (Get-Signature $p).windows) { continue }   # a spare part Windows keeps in storage and does not use
         else { Add-Finding "driver:$h" 'Weak spot' 'A driver with a hole that attackers use to switch off antivirus' $p @("it came with an honest program$(if ($r[3]) { ' by ' + (Quote $r[3] 40) }), but this version is dangerous to keep", "known file: $($r[2])") 'update the program it belongs to, or uninstall it if it is not needed' @() @{ sha256 = $h; first = 1 } }
     }
 }

@@ -19,7 +19,7 @@ function Get-StepText($d) {
         'firewall-on' { "turn on the firewall for: $($d.profiles -join ', ')" }
         'defender-on' { 'turn on Microsoft Defender' }
         'exclusion-remove' { "make the antivirus look again at $(Quote $d.value 90)" }
-        'hosts-remove' { "remove $(@($d.lines).Count) line(s) from the hosts file" }
+        'hosts-off' { "switch off $(@($d.lines).Count) line(s) in the hosts file" }
         'cert-remove' { "stop trusting the certificate $($d.id)" }
         'update-install' { "download and install $(@($d.ids).Count) update(s) from Windows Update" }
         'junk' { "delete files older than $JunkDays days in: $((@($d.paths) | ForEach-Object { Format-Text $_ 70 }) -join ', ')" }
@@ -28,7 +28,7 @@ function Get-StepText($d) {
 $OneWay = 'stop', 'defender-on', 'update-install', 'junk'
 function Test-NeedsAdmin($d) {
     switch ($d.type) {
-        { $_ -in 'service-off', 'service-on', 'wmi-remove', 'user-off', 'firewall-on', 'defender-on', 'exclusion-remove', 'hosts-remove', 'update-install' } { return $true }
+        { $_ -in 'service-off', 'service-on', 'wmi-remove', 'user-off', 'firewall-on', 'defender-on', 'exclusion-remove', 'hosts-off', 'update-install' } { return $true }
         { $_ -in 'reg-remove', 'reg-set', 'key-remove' } { return $d.key -like 'HKLM\*' }
         'cert-remove' { return $d.store -eq 'LocalMachine' }
         'quarantine' { return $d.path -match $Locked -or $d.path -like "$env:ProgramData\*" -and -not (Test-CanMove $d.path) }
@@ -43,7 +43,7 @@ function Get-Task([string]$Path) { $s = New-Object -ComObject Schedule.Service; 
 function Test-Precious([string]$Path) {
     if ($Path -like "$Win\*" -and -not (Test-Open $Path)) { return 'it is part of Windows' }
     if ($Path -like "$SkillDir\*") { return 'it is part of AntiDome' }
-    if ((Get-Signature $Path).windows) { return 'Microsoft signed it as part of Windows' }
+    if ((Get-Signature $Path).windows -and ((Test-InWindows $Path) -or -not (Test-Open $Path))) { return 'Microsoft signed it as part of Windows' }   # a copy somewhere else may go: the real one stays
     if ($Path -match '(?i)\\windows defender( advanced threat protection)?\\') { return 'it is part of the antivirus' }
 }
 
@@ -81,17 +81,15 @@ function Invoke-Step($d) {
             $no = Test-Precious $d.path; if ($no) { throw "left where it is, because $no" }
             [void][IO.Directory]::CreateDirectory($Vault); $id = [guid]::NewGuid().ToString('N'); $f = New-Object IO.FileInfo $d.path
             $back = @{ type = 'restore'; id = $id; path = $d.path; made = $f.CreationTimeUtc.Ticks; written = $f.LastWriteTimeUtc.Ticks; attributes = [int]$f.Attributes; sha256 = (Get-FileHash -LiteralPath $d.path -Algorithm SHA256).Hash; zone = @(Get-Content -LiteralPath $d.path -Stream Zone.Identifier -ErrorAction SilentlyContinue) }
-            Copy-Flipped $d.path (Join-Path $Vault $id)
+            $kept = Join-Path $Vault $id; Copy-Packed $d.path $kept 'Compress'
+            if ((Get-PackedHash $kept) -ne $back.sha256) { throw 'could not make a safe copy first, so nothing was moved' }
             $f.Attributes = 'Normal'; [IO.File]::Delete($d.path); return $back
         }
         'user-off' { Disable-LocalUser -Name $d.name; return @{ type = 'user-on'; name = $d.name } }
         'firewall-on' { foreach ($p in $d.profiles) { Set-NetFirewallProfile -Profile $p -Enabled True }; return @{ type = 'firewall-off'; profiles = $d.profiles } }
         'defender-on' { Set-MpPreference -DisableRealtimeMonitoring $false; Start-Sleep -Seconds 2; if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { throw 'Windows did not let AntiDome turn it on. Try Windows Security, Virus and threat protection, Manage settings' }; return @{ type = 'none' } }
         'exclusion-remove' { $a = @{ $d.kind = $d.value }; Remove-MpPreference @a -Force; return @{ type = 'exclusion-back'; kind = $d.kind; value = $d.value } }
-        'hosts-remove' {
-            $path = "$Win\System32\drivers\etc\hosts"; $old = [IO.File]::ReadAllText($path); $f = New-Object IO.FileInfo $path; if ($f.IsReadOnly) { $f.IsReadOnly = $false }
-            [IO.File]::WriteAllText($path, ((@($old -split "`r?`n") | Where-Object { $d.lines -notcontains $_.Trim() }) -join "`r`n")); return @{ type = 'hosts-back'; text = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($old)) }
-        }
+        'hosts-off' { Set-HostsMark $d.lines 'on'; return @{ type = 'hosts-on'; lines = $d.lines } }
         'cert-remove' { $c = Get-Item "Cert:\$($d.store)\Root\$($d.id)"; $back = @{ type = 'cert-back'; store = $d.store; data = [Convert]::ToBase64String($c.RawData) }; $s = New-Object Security.Cryptography.X509Certificates.X509Store 'Root', $d.store; $s.Open('ReadWrite'); $s.Remove($c); $s.Close(); return $back }
         'update-install' {
             $session = New-Object -ComObject Microsoft.Update.Session; $searcher = $session.CreateUpdateSearcher(); $searcher.Online = $false; $pick = New-Object -ComObject Microsoft.Update.UpdateColl
@@ -107,11 +105,25 @@ function Invoke-Step($d) {
     throw "unknown step $($d.type)"
 }
 
-# Quarantined files are stored with every bit flipped, so nothing can run or open them by accident.
-function Copy-Flipped([string]$From, [string]$To) {
-    $in = [IO.File]::Open($From, 'Open', 'Read', 'ReadWrite, Delete'); $out = [IO.File]::Create($To)
-    try { $b = New-Object byte[] 1048576; $flip = New-Object byte[] 1048576; while (($n = $in.Read($b, 0, $b.Length)) -gt 0) { for ($i = 0; $i -lt $n; $i++) { $flip[$i] = $b[$i] -bxor 255 }; $out.Write($flip, 0, $n) } } finally { $in.Close(); $out.Close() }
+# Bad lines in the hosts file are switched off with a mark in front, so anyone can see what happened. Nothing else changes.
+function Set-HostsMark([string[]]$Lines, [string]$Which) {
+    $path = "$Win\System32\drivers\etc\hosts"; $plain = [Text.Encoding]::GetEncoding(28591); $f = New-Object IO.FileInfo $path; $locked = $f.IsReadOnly; if ($locked) { $f.IsReadOnly = $false }
+    $t = [IO.File]::ReadAllText($path, $plain); $was = $t
+    foreach ($l in $Lines) { $l = [regex]::Escape($l); $t = if ($Which -eq 'on') { $t -replace "(?m)^(?=[ \t]*$l[ \t]*\r?$)", '# AntiDome: ' } else { $t -replace "(?m)^# AntiDome: (?=[ \t]*$l[ \t]*\r?$)", '' } }
+    if ($t -ne $was) { [IO.File]::WriteAllText($path, $t, $plain) }; if ($locked) { $f.IsReadOnly = $true }
+    if ($t -eq $was) { throw 'those lines are not in the hosts file any more' }
 }
+
+# Quarantined files are stored compressed, so nothing can run or open them by accident.
+function Copy-Packed([string]$From, [string]$To, [IO.Compression.CompressionMode]$Mode) {
+    $in = [IO.File]::Open($From, 'Open', 'Read', 'ReadWrite, Delete'); $out = [IO.File]::Create($To)
+    try {
+        if ($Mode -eq 'Compress') { $z = [IO.Compression.GZipStream]::new($out, $Mode); $in.CopyTo($z) } else { $z = [IO.Compression.GZipStream]::new($in, $Mode); $z.CopyTo($out) }
+        $z.Close()
+    }
+    finally { $in.Close(); $out.Close() }
+}
+function Get-PackedHash([string]$Path) { $in = [IO.File]::OpenRead($Path); try { $z = [IO.Compression.GZipStream]::new($in, [IO.Compression.CompressionMode]::Decompress); [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($z)).Replace('-', '') } finally { $in.Close() } }
 
 function Undo-Step($b) {
     switch ($b.type) {
@@ -123,7 +135,7 @@ function Undo-Step($b) {
         'mof' { & "$Win\System32\wbem\mofcomp.exe" $b.file 2>&1 | Out-Null; if ($LASTEXITCODE) { throw 'Windows refused to put the watcher back' }; [IO.File]::Delete($b.file); return }
         'restore' {
             $kept = Join-Path $Vault $b.id; if ([IO.File]::Exists($b.path)) { throw "something new is already at $(Quote $b.path)" }
-            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($b.path)); Copy-Flipped $kept $b.path
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($b.path)); Copy-Packed $kept $b.path 'Decompress'
             if ((Get-FileHash -LiteralPath $b.path -Algorithm SHA256).Hash -ne $b.sha256) { throw 'the restored file does not match the original' }
             if ($b.zone) { Set-Content -LiteralPath $b.path -Stream Zone.Identifier -Value $b.zone }
             $f = New-Object IO.FileInfo $b.path; $f.CreationTimeUtc = New-Object DateTime ([long]$b.made), 'Utc'; $f.LastWriteTimeUtc = New-Object DateTime ([long]$b.written), 'Utc'; $f.Attributes = [IO.FileAttributes][int]$b.attributes; [IO.File]::Delete($kept); return
@@ -131,7 +143,7 @@ function Undo-Step($b) {
         'user-on' { Enable-LocalUser -Name $b.name; return }
         'firewall-off' { foreach ($p in $b.profiles) { Set-NetFirewallProfile -Profile $p -Enabled False }; return }
         'exclusion-back' { $a = @{ $b.kind = $b.value }; Add-MpPreference @a -Force; return }
-        'hosts-back' { [IO.File]::WriteAllText("$Win\System32\drivers\etc\hosts", [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b.text))); return }
+        'hosts-on' { Set-HostsMark $b.lines 'off'; return }
         'cert-back' { $c = New-Object Security.Cryptography.X509Certificates.X509Certificate2 (, [Convert]::FromBase64String($b.data)); $s = New-Object Security.Cryptography.X509Certificates.X509Store 'Root', $b.store; $s.Open('ReadWrite'); $s.Add($c); $s.Close(); return }
     }
     throw "unknown undo $($b.type)"
@@ -146,7 +158,7 @@ function Invoke-Fix([string]$Id, $f) {
         "PLAN for item $($f.n): $($f.title)"; $i = 0
         foreach ($d in $f.steps) { $i++; "  $i. $(Get-StepText $d)" }
         $gone = @($f.steps | Where-Object { $_.type -in 'defender-on', 'update-install', 'junk' -or $_.secret })
-        if ($gone) { '  This cannot be undone.' } else { "  Can be undone with: undo $($f.n)" }
+        if ($gone) { '  This cannot be undone.' } elseif (-not @($f.steps | Where-Object { $_.type -ne 'stop' })) { '  Stopping a program cannot be undone, but it can be opened again.' } else { "  Can be undone with: undo $($f.n)" }
         if ($admin -and -not $IsAdmin) { '  Needs admin rights: Windows will ask the user to agree.' }
         "Nothing has changed yet. If the user says yes to this item, run: fix $($f.n) --yes"; return
     }
@@ -160,12 +172,34 @@ function Invoke-Fix([string]$Id, $f) {
     }
 
     # Prove it: look again at every part of this item.
-    $left = @($f.steps | Where-Object { $_.type -in 'quarantine', 'reg-remove', 'task-off', 'stop' } | Where-Object {
-            switch ($_.type) { 'quarantine' { [IO.File]::Exists($_.path) } 'reg-remove' { $null -ne (Get-Reg $_.key $_.name) } 'task-off' { try { (Get-Task $_.path).Enabled } catch { $false } } 'stop' { $w = $_.path; $w -and @(Get-Process | Where-Object { $_.Path -eq $w }).Count } }
-        })
-    if ($bad -or $left) { "NOT FIXED COMPLETELY: item $($f.n). $(@($bad).Count + @($left).Count) part(s) are still there. Tell the user, and don't call this clean." }
+    $left = @($f.steps | Where-Object { Test-StillThere $_ } | ForEach-Object { Get-StepText $_ })
+    if ($bad -or $left) { "NOT FIXED COMPLETELY: item $($f.n). Still to do: $((@($bad) + $left | Select-Object -Unique) -join '; '). Tell the user, and don't call this clean." }
     else { $State.findings.Remove($Id); $State.suspects.Remove($Id); "FIXED and checked: item $($f.n), $($f.title)."; if ($restart -or $f.how -match 'restart') { 'Restart the PC to finish.' } }
     Save-State
+}
+
+# Is this part of the problem still there?
+function Test-StillThere($d) {
+    try {
+        switch ($d.type) {
+            'quarantine' { return [IO.File]::Exists($d.path) }
+            'stop' { $w = $d.path; return [bool]($w -and @(Get-Process | Where-Object { $_.Path -eq $w }).Count) }
+            'reg-remove' { return $null -ne (Get-Reg $d.key $d.name) }
+            'reg-set' { return "$(Get-Reg $d.key $d.name)" -ne "$($d.value)" }
+            'key-remove' { return $null -ne (Open-Key $d.key) }
+            'task-off' { return [bool](Get-Task $d.path).Enabled }
+            'service-off' { return [int](Get-Reg "HKLM\SYSTEM\CurrentControlSet\Services\$($d.name)" 'Start') -ne 4 }
+            'service-on' { return [int](Get-Reg "HKLM\SYSTEM\CurrentControlSet\Services\$($d.name)" 'Start') -eq 4 }
+            'wmi-remove' { return [bool]@(Get-WmiObject -Namespace root\subscription -Class $d.class | Where-Object { $_.Name -eq $d.name }).Count }
+            'user-off' { return [bool](Get-LocalUser -Name $d.name).Enabled }
+            'firewall-on' { return [bool]@(Get-NetFirewallProfile -Profile $d.profiles | Where-Object { "$($_.Enabled)" -ne 'True' }).Count }
+            'exclusion-remove' { return @((Get-MpPreference).($d.kind)) -contains $d.value }
+            'cert-remove' { return Test-Path "Cert:\$($d.store)\Root\$($d.id)" }
+            'hosts-off' { $now = @([IO.File]::ReadAllLines("$Win\System32\drivers\etc\hosts") | ForEach-Object { $_.Trim() }); return [bool]@($d.lines | Where-Object { $now -contains $_ }).Count }
+        }
+    }
+    catch { }
+    $false
 }
 
 function Undo-Fix([int]$N) {
@@ -174,7 +208,7 @@ function Undo-Fix([int]$N) {
     $act = @($State.actions | Where-Object { $_.n -eq $N -and $_.open }) | Select-Object -Last 1
     if (-not $act) { "There is nothing to undo for item $N."; return }
     if (-not @($act.back | Where-Object { $_.type -ne 'none' })) { "Item $N was a one-way fix. There is nothing to put back."; return }
-    if (-not $IsAdmin -and @($act.back | Where-Object { $_.type -in 'service-back', 'mof', 'user-on', 'firewall-off', 'exclusion-back', 'hosts-back' -or $_.key -like 'HKLM\*' -or $_.store -eq 'LocalMachine' -or ($_.path -and $_.path -match $Locked) }).Count) { Save-State; $Lock.Close(); Invoke-Elevated "undo $N"; return }
+    if (-not $IsAdmin -and @($act.back | Where-Object { $_.type -in 'service-back', 'mof', 'user-on', 'firewall-off', 'exclusion-back', 'hosts-on' -or $_.key -like 'HKLM\*' -or $_.store -eq 'LocalMachine' -or ($_.path -and $_.path -match $Locked) }).Count) { Save-State; $Lock.Close(); Invoke-Elevated "undo $N"; return }
     $bad = 0
     foreach ($b in $act.back) { try { Undo-Step $b } catch { $bad++; "  FAILED: $($_.Exception.Message)" } }
     if (-not $bad) { $act.open = $false; $State.findings[$act.id] = $act.finding; "PUT BACK: item $N, $($act.title). Everything is as it was before the fix." } else { "Item $N could not be put back completely." }
@@ -185,7 +219,7 @@ function Show-Finding($f) {
     "ITEM $($f.n): $($f.rating.ToUpper()). $($f.title)"
     if ($f.what) { "what: $(Quote $f.what 400)" }
     'why:'; foreach ($w in $f.why) { "  - $w" }
-    foreach ($l in @($f.more.links)) { if ($l) { "starts from: $($l.say)"; if ($l.line) { "    command: $(Quote $l.line 400)"; $plain = Expand-Command $l.line; if ($plain) { "    unscrambled: $(Quote $plain 400)" } } } }
+    foreach ($l in @($f.more.links)) { if ($l) { "how it runs: $($l.say)"; if ($l.line) { "    command: $(Quote $l.line 400)"; $plain = Expand-Command $l.line; if ($plain) { "    unscrambled: $(Quote $plain 400)" } } } }
     foreach ($k in 'signed', 'says', 'from', 'antivirus', 'folder', 'sha256', 'hardware', 'list') { $v = $f.more[$k]; if ($v) { $say = @{ signed = 'signed by'; says = 'the file claims to be'; from = 'downloaded from'; antivirus = 'second opinion'; folder = 'folder'; sha256 = 'fingerprint'; hardware = 'hardware id'; list = 'full list' }[$k]; "$($say): $(@($v | Select-Object -First 15 | ForEach-Object { Quote $_ 140 }) -join ', ')" } }
     if ($f.what -and $f.what -match '^[a-zA-Z]:\\' -and [IO.File]::Exists($f.what)) {
         $i = New-Object IO.FileInfo $f.what; "file: $('{0:n0}' -f $i.Length) bytes, arrived $($i.CreationTime.ToString('d MMM yyyy HH:mm')), changed $($i.LastWriteTime.ToString('d MMM yyyy HH:mm'))"

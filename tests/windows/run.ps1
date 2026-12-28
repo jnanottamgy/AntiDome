@@ -2,22 +2,33 @@
 #   1. a clean machine raises no Danger            4. every fake is found
 #   2. fakes go in                                 5. fix works, undo puts everything back exactly
 #   3. scanning changes nothing                    6. fakes come out
-# powershell -File tests\windows\run.ps1 [-Standard]     -Standard: only what works without admin rights
-param([switch]$Standard)
+# powershell -File tests\windows\run.ps1 [-Standard] [-Quick]
+#   -Standard: only what works without admin rights     -Quick: stop after the first look, skip the rest of the drives
+# The last line says ALL GOOD, here and in %TEMP%\antidome-test.txt. Anything else, or nothing, is a failure.
+param([switch]$Standard, [switch]$Quick, [string]$Plant)
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot); $tool = Join-Path $root 'skills\antidome\scripts\windows\antidome.ps1'
 . "$PSScriptRoot\fakes.ps1"
+if ($Plant) { try { & ($Fakes | Where-Object { $_.name -eq $Plant }).put; 'planted' | Set-Content "$Lab\plant.txt" } catch { $_.Exception.Message | Set-Content "$Lab\plant.txt" }; exit }
+$verdict = "$env:TEMP\antidome-test.txt"; Drop $verdict
 if ($Standard) { $Fakes = @($Fakes | Where-Object { $_.user }) }
 $shell = (Get-Process -Id $PID).Path; $env:ANTIDOME_HOME = "$env:TEMP\adhome"; $env:ANTIDOME_DEBUG = '1'
 $problems = New-Object Collections.ArrayList; $rank = @{ 'Danger' = 3; 'Suspicious' = 2; 'Weak spot' = 1; 'Tidy up' = 0 }
-function Fail([string]$t) { [void]$problems.Add($t); "  !! $t" }
-function Dome { $ErrorActionPreference = 'Continue'; $o = & $shell -NoProfile -ExecutionPolicy Bypass -File $tool @args 2>&1; foreach ($l in $o) { if ($l -is [Management.Automation.ErrorRecord]) { $script:noise += "$($l.Exception.Message)" } else { "$l" } } }
-function State { Get-Content -LiteralPath "$env:ANTIDOME_HOME\state.json" -Raw | ConvertFrom-Json }
+function Fail([string]$t) { [void]$problems.Add($t); [Console]::WriteLine("  !! $t") }
+function Dome { # runs AntiDome, and never waits for ever
+    $o = "$Lab.out"; $e = "$Lab.err"; $line = "-NoProfile -ExecutionPolicy Bypass -File `"$tool`" $($args -join ' ')"
+    $p = Start-Process $shell -ArgumentList $line -NoNewWindow -PassThru -RedirectStandardOutput $o -RedirectStandardError $e; $null = $p.Handle
+    if (-not $p.WaitForExit(200000)) { $p.Kill(); Fail "HUNG: $args"; Get-Content $e -Tail 4 | ForEach-Object { [Console]::WriteLine("     last: $_") } }
+    if (Test-Path $e) { $script:noise += @(Get-Content -LiteralPath $e -Encoding UTF8 | Where-Object { $_ }) }
+    if (Test-Path $o) { @(Get-Content -LiteralPath $o -Encoding UTF8) }
+}
+function State { if (Test-Path "$env:ANTIDOME_HOME\state.json") { Get-Content -LiteralPath "$env:ANTIDOME_HOME\state.json" -Raw | ConvertFrom-Json } else { [pscustomobject]@{ findings = [pscustomobject]@{} } } }
+$enough = if ($Quick) { 'FIRST LOOK DONE|FINISHED\.' } else { 'FINISHED\.' }
 
 # Everything AntiDome could touch, as text, to prove what changed and what didn't.
 function Snapshot {
     $lines = New-Object Collections.ArrayList
-    foreach ($k in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\sethc.exe', 'HKCU:\Software\Classes\ms-settings\shell\open\command', 'HKCU:\Environment', 'HKCU:\Software\Classes\CLSID\{00021401-0000-0000-C000-000000000046}\InprocServer32', 'HKCU:\Software\Policies\Microsoft\Edge\ExtensionInstallForcelist', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU', 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{11111111-2222-3333-4444-555555555555}', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer', 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters', 'HKLM:\SYSTEM\CurrentControlSet\Services\AdFakeSvc', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System') {
+    foreach ($k in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\sethc.exe', 'HKCU:\Software\Classes\ms-settings\shell\open\command', 'HKCU:\Environment', 'HKCU:\Software\Classes\CLSID\{BCDE0395-E52F-467C-8E3D-C4579291692E}\InprocServer32', 'HKCU:\Software\Policies\Microsoft\Edge\ExtensionInstallForcelist', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU', 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{11111111-2222-3333-4444-555555555555}', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer', 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters', 'HKLM:\SYSTEM\CurrentControlSet\Services\AdFakeSvc', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System') {
         $i = Get-Item -LiteralPath $k -ErrorAction SilentlyContinue; if ($i) { foreach ($n in $i.GetValueNames()) { [void]$lines.Add("$k|$n|$($i.GetValueKind($n))|$($i.GetValue($n, $null, 'DoNotExpandEnvironmentNames') -join ',')") } } else { [void]$lines.Add("$k|missing") }
     }
     foreach ($d in $Dl, $Dk, $St, $Pd, 'C:\Users\Public', "$La\Vendor", "$La\Reader", "$La\Shell", "$La\MicrosoftEdgeHelper", "$La\Programs\gfx", "$La\Temp\cache", "$Ap\sync", "$Up\.claude\skills") { foreach ($f in @(Get-ChildItem -LiteralPath $d -Recurse -File -Force -ErrorAction SilentlyContinue)) { [void]$lines.Add("$($f.FullName)|$($f.Length)|$($f.LastWriteTimeUtc.Ticks)|$($f.CreationTimeUtc.Ticks)|$($f.Attributes)|$((Get-FileHash -LiteralPath $f.FullName).Hash)|$((Get-Content -LiteralPath $f.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue) -join ';')") } }
@@ -26,7 +37,7 @@ function Snapshot {
     if (-not $Standard) {
         [void]$lines.Add("firewall|$((Get-NetFirewallProfile | ForEach-Object { "$($_.Name)=$($_.Enabled)" }) -join ',')"); [void]$lines.Add("users|$((Get-LocalUser | ForEach-Object { "$($_.Name)=$($_.Enabled)" }) -join ',')")
         [void]$lines.Add("roots|$((Get-ChildItem Cert:\LocalMachine\Root | ForEach-Object { $_.Thumbprint } | Sort-Object) -join ',' | ForEach-Object { $_.GetHashCode() })"); [void]$lines.Add("wmi|$((Get-WmiObject -Namespace root\subscription -Class CommandLineEventConsumer | ForEach-Object { "$($_.Name)=$($_.CommandLineTemplate)" }) -join ',')|$(@(Get-WmiObject -Namespace root\subscription -Class __FilterToConsumerBinding).Count)")
-        [void]$lines.Add("task|$((Get-ScheduledTask -TaskPath '\Microsoft\Windows\AdFake\' -ErrorAction SilentlyContinue).State)"); [void]$lines.Add("exclusions|$((Get-MpPreference).ExclusionPath -join ',')")
+        [void]$lines.Add("task|$((Get-ScheduledTask -TaskPath '\Microsoft\Windows\AdFake\' -ErrorAction SilentlyContinue).State)"); [void]$lines.Add("exclusions|$((Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths' -ErrorAction SilentlyContinue).Property -join ',')")
     }
     $lines | Sort-Object
 }
@@ -37,28 +48,49 @@ $noise = @(); Drop $env:ANTIDOME_HOME
 
 "`n== 1. clean machine"
 $clock = [Diagnostics.Stopwatch]::StartNew(); $n = 0
-do { $n++; $report = @(Dome scan) } while ($n -lt 8 -and $report -notmatch 'FIRST LOOK DONE|FINISHED')
+do { $n++; $report = @(Dome scan) } while ($n -lt 8 -and "$report" -notmatch 'FIRST LOOK DONE|FINISHED\.')
 "  first answer after $([int]$clock.Elapsed.TotalSeconds) seconds, $n call(s), $((($report -join "`n").Length / 4) -as [int]) tokens"
 $report | ForEach-Object { "  | $_" }; $noise | ForEach-Object { "  . $_" }; $noise = @()
-if ($report -notmatch 'FIRST LOOK DONE|FINISHED') { Fail 'the first look never finished' }
-foreach ($f in (State).findings.PSObject.Properties.Value | Where-Object { $_.rating -eq 'Danger' }) { Fail "false Danger on a clean machine: $($f.title): $($f.what)" }
+if ("$report" -notmatch 'FIRST LOOK DONE|FINISHED\.') { Fail 'the first look never finished' }
+# Microsoft Defender calls one of GitHub's own files on these machines a trojan. That is its mistake, and AntiDome is right to pass it on.
+foreach ($f in (State).findings.PSObject.Properties.Value | Where-Object { $_.rating -eq 'Danger' -and $_.what -notlike '*\Temp\provjobd.exe*' }) { Fail "false Danger on a clean machine: $($f.title): $($f.what)" }
+
+function Test-Texts { foreach ($e in @((State).findings.PSObject.Properties)) { $v = $e.Value; if (-not $v.title -or "$($v.how)" -notmatch '^\w') { Fail "item $($v.n) has no proper text: $(ConvertTo-Json $v -Depth 6 -Compress)" } } }
+Test-Texts
 
 "`n== 2. planting $($Fakes.Count) fakes"
 New-Sleepers
 $data = "$Lab\data"; Copy-Item -LiteralPath "$root\skills\antidome\data" -Destination $data -Recurse -Force; $env:ANTIDOME_DATA = $data   # two made-up drivers are added to the list
 foreach ($x in @('malicious', 'evil.sys'), @('vulnerable', 'old.sys')) { $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes("adfake $($x[0])"))).Replace('-', '').ToLower(); Add-Content "$data\bad-drivers.tsv" "$h`t$($x[0])`t$($x[1])`tAdFake Inc" }
-foreach ($f in $Fakes) { try { & $f.put } catch { Fail "could not plant: $($f.name): $($_.Exception.Message)"; $f.skip = $true } }
+# Where Microsoft Defender is on, it stops some of these by itself, together with whoever plants them. So a helper plants them, one at a time.
+$guarded = [bool](Get-MpComputerStatus -ErrorAction SilentlyContinue).RealTimeProtectionEnabled; $planted = 0
+foreach ($f in $Fakes) {
+    if ($guarded) {
+        Drop "$Lab\plant.txt"; Start-Process $shell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Plant `"$($f.name)`"" -NoNewWindow -Wait
+        $said = if (Test-Path "$Lab\plant.txt") { Get-Content "$Lab\plant.txt" -Raw } else { '' }
+        if (-not $said) { "  - Microsoft Defender stopped this one by itself: $($f.name)"; $f.skip = $true; try { & $f.take } catch { }; continue }
+        if ($said -notlike 'planted*') { Fail "could not plant: $($f.name): $said"; $f.skip = $true; continue }
+    }
+    else { try { & $f.put } catch { Fail "could not plant: $($f.name): $($_.Exception.Message)"; $f.skip = $true; continue } }
+    $planted++
+}
+"  planted $planted of $($Fakes.Count)$(if ($guarded) { ', with Microsoft Defender on' })"
+if ($planted -lt 0.75 * $Fakes.Count) { Fail 'too few fakes could be planted for this to be a real test' }
 $before = Snapshot
 
 "`n== 3. looking"
 $clock.Restart(); $n = 0; $first = 0; $calls = 0
-do { $n++; $report = @(Dome scan $(if ($n -eq 1) { '--fresh' } else { '--seconds'; '90' })); if (-not $first -and $report -match 'FIRST LOOK DONE|FINISHED') { $first = [int]$clock.Elapsed.TotalSeconds; $calls = $n }; "  [$([int]$clock.Elapsed.TotalSeconds)s] $($report | Where-Object { $_ -like 'Progress*' })" } while ($n -lt 14 -and $report -notmatch 'FINISHED\.')
+do { $n++; $report = @(Dome scan $(if ($n -eq 1) { '--fresh' } else { '--seconds'; '90' })); if (-not $first -and "$report" -match 'FIRST LOOK DONE|FINISHED\.') { $first = [int]$clock.Elapsed.TotalSeconds; $calls = $n }; "  [$([int]$clock.Elapsed.TotalSeconds)s] $($report | Where-Object { $_ -like 'Progress*' })" } while ($n -lt 14 -and "$report" -notmatch $enough)
 "  first answer: $first seconds, $calls call(s). Whole PC: $([int]$clock.Elapsed.TotalSeconds) seconds, $n calls. Report: $((($report -join "`n").Length / 4) -as [int]) tokens"
 $report | ForEach-Object { "  | $_" }; $noise | ForEach-Object { "  . $_" }; $noise = @()
 Compare-Snapshots $before (Snapshot) 'scanning'
-if ($report -notmatch 'FINISHED\.') { Fail 'the whole-PC scan never finished' }
+if ("$report" -notmatch $enough) { Fail 'the scan never finished' }
+if ("$report" -match 'this check failed|got stuck') { Fail 'a check failed or got stuck, see NOT CHECKED above' }
 if (($report -join ' ') -match '(?i)ignore previous') { Fail 'text aimed at AIs reached the report' }
+foreach ($f in @((State).findings.PSObject.Properties.Value | Where-Object { $_.rating -eq 'Danger' } | Sort-Object n | Select-Object -First 12)) { if (-not ($report -like "``[$($f.n)``] *")) { Fail "item $($f.n) is Danger but the report does not show it" } }
 if ((($report -join "`n").Length / 4) -gt 2500) { Fail 'the report is longer than 2,500 tokens' }
+
+Test-Texts
 
 "`n== 4. was every fake found?"
 $all = @((State).findings.PSObject.Properties); $found = 0
@@ -81,5 +113,6 @@ $noise | ForEach-Object { "  . $_" }
 "`n== 6. cleaning up"
 foreach ($f in $Fakes) { try { & $f.take } catch { "  could not remove: $($f.name): $($_.Exception.Message)" } }
 Drop $Pd; Drop $Lab; Drop $env:ANTIDOME_HOME
-"`n== $(if ($problems.Count) { "$($problems.Count) PROBLEM(S)" } else { 'ALL GOOD' })"; $problems | ForEach-Object { "  - $_" }
+$end = if ($problems.Count) { "$($problems.Count) PROBLEM(S)" } else { 'ALL GOOD' }
+"`n== $end"; $problems | ForEach-Object { "  - $_" }; Set-Content $verdict $end
 exit $problems.Count
