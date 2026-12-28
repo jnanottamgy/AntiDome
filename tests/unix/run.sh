@@ -236,6 +236,6 @@ mkdir -p "$HOME/Documents"; for f in "$HOME/Documents" "$HOME"; do o=$(dome plan
 dome fix "$HOME/Documents" /bin/ls --yes >/dev/null; [ -d "$HOME/Documents" ] && [ -x /bin/ls ] || fail 'AntiDome moved a personal folder or a part of the system'
 
 echo; echo '== 6. cleaning up'; for name in $planted; do take "$name" 2>/dev/null; done
-echo '  -- engine messages'; grep -v '^\[' "$ERR" | sort | uniq -c | sort -rn | head -25 | cut -c1-200; grep '^\[' "$ERR" | sort | uniq -c | sort -rn | awk '$NF != "0s"' | head -14
+echo '  -- engine messages'; grep '^\[look' "$ERR"; grep -v '^\[' "$ERR" | sort | uniq -c | sort -rn | head -25 | cut -c1-200; grep '^\[' "$ERR" | grep -v '^\[look' | sort | uniq -c | sort -rn | awk '$NF != "0s"' | head -14
 drop "$LAB"
 echo; if [ -n "$PROBLEMS" ]; then echo "== PROBLEMS$PROBLEMS"; exit 1; else echo '== ALL GOOD'; fi
