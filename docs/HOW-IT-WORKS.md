@@ -23,11 +23,34 @@ flowchart TD
 
 ## What it checks
 
-| | Windows | Mac | Linux |
-|---|---|---|---|
-| **Threats** | Every file on every drive, by name, place and disguise. Everything running. About 30 places things start from by themselves. Browser extensions. Remote-control tools, miners, activators and other unwanted programs. Commands pasted into the Run box, File Explorer or PowerShell. AI skills, plug-ins and hooks. A second opinion from Microsoft Defender | The same questions: login items, launch agents, timed jobs, terminal startup files, unsigned apps, browser extensions, terminal history, AI tools | The same questions: services, timed jobs, login items, terminal startup files, forced libraries, fake system processes, programs that deleted themselves, AI tools |
-| **Loopholes** | Antivirus, its ignore list, firewall, safety settings, encryption, updates, Secure Boot certificates, old apps with known holes, Remote Desktop, file sharing, hidden accounts, stored password, hosts file, DNS, proxy, security certificates | Gatekeeper, system protection, firewall, FileVault, updates, sharing, hidden admins, automatic login, hosts file, DNS, proxy, certificates | Firewall, encryption, updates, end of support, SSH, open services, second root account, hosts file, certificates |
-| **Health** | Broken devices, 2,243 known dangerous drivers, crashes, waiting driver updates, disk health and space, heat, battery, what keeps it busy, memory, startup, clutter | Disk, battery, crashes, old add-ons, what keeps it busy, memory, clutter | Missing drivers and firmware, failing services, disk, battery, what keeps it busy, memory, slow start, clutter |
+**Threats.** Is something bad here?
+
+- Everything that starts by itself, from the usual startup lists to about 40 hiding places that attackers use, and everything that is running now
+- Every file on every drive, by name, place and disguise: fake system programs, documents that are really programs, backwards names, hidden folders inside hidden folders
+- Honest programs used as cover for a dishonest file next to them
+- Password thieves: scripts that collect saved passwords, cookies and keys or send them away, and folders where such loot was gathered
+- Browser extensions that are on a known bad list, came from outside the store, or were forced in by a hidden setting
+- Remote-control tools (170 kinds), miners, activators and other unwanted programs
+- Attack commands that someone tricked you into pasting
+- AI tools: skills, plug-ins, hooks and instruction files that carry hidden or dangerous orders. Code that rides along with git, Python, developer packages and code editors
+- A second opinion from Microsoft Defender or ClamAV, if you have one
+
+**Loopholes.** Is a door open?
+
+- Antivirus, what it was told to ignore, firewall, disk encryption, Secure Boot, and the system's own safety settings
+- Missing updates, a system that no longer gets fixes, well-known programs with holes that attackers use, software sources nobody checks
+- Hidden, extra or passwordless accounts, stored passwords, unknown login keys, programs that get full rights without asking
+- Remote access, shared folders and services that others can reach
+- Whether websites are sent to the wrong place: hosts file, DNS, proxy, security certificates
+- AI tools that may run any command without asking you first
+
+**Health.** Is it broken or slow?
+
+- Devices without a working driver, waiting driver updates, and 2,243 known dangerous drivers
+- Disks that are failing or full, memory that runs out, heat, battery, crashes
+- What keeps the computer busy right now, what slows its start, dead startup entries, clutter
+
+Not every check exists on every system, because the systems differ. What could not be checked is always listed in the report.
 
 ## One scan, worst places first
 
@@ -41,13 +64,13 @@ Every check adds signs of trouble to a suspect, each with points. "Not signed" i
 
 | Rating | When |
 |---|---|
-| **Danger** | The antivirus or a known-bad list confirms it, or at least two different kinds of sign add up |
+| **Danger** | The antivirus or a known-bad list confirms it, at least two different kinds of sign add up, or it is something nobody does by accident, such as your bank's address being sent elsewhere |
 | **Suspicious** | Something is odd. The AI looks closer before bringing it up |
 | **Weak spot** | A door is open or something is broken |
 | **Tidy up** | Slow or cluttered |
 | **Not checked** | It couldn't look, and says why |
 
-A single kind of sign is never enough for Danger. All rules are in plain text in `skills/antidome/data/`, so you can read and question them.
+One odd sign alone is never enough for Danger. All rules are in plain text in `skills/antidome/data/`, so you can read and question them.
 
 ## When malware talks to the AI
 

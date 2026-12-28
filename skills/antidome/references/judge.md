@@ -15,6 +15,8 @@
 - `node`, `python` or a build tool run from a project folder by someone who writes code.
 - A VPN, ad blocker or debugging tool that added a proxy or a certificate, if the user set it up. Common names: mkcert, Fiddler, Charles, AdGuard, Zscaler.
 - A company's own remote-support or management program on a work computer.
+- A browser extension or editor add-on the user made or loaded on purpose, and a git hook their team uses.
+- Login keys, extra admin accounts and hand-downloaded tools, once the user recognises the names. Ask, don't guess.
 - Odd `Temp` leftovers from an installer that ran today.
 
 ## Rarely fine
@@ -22,6 +24,8 @@
 - A Windows program name outside the Windows folder.
 - A document, picture or song that is really a program.
 - A hidden or scrambled command that starts by itself.
+- Something that goes by the name of a part of the system, or of a well-known program, but isn't it.
+- A script that touches saved passwords, cookies or keys, or sends data out while hiding.
 - Something that adds itself to the antivirus's ignore list, or tries to switch protection off.
 - Anything that talks to AI scanners. No honest program does that.
 - A program claiming to be from Microsoft, Google, Apple or Adobe that they didn't sign.

@@ -66,6 +66,7 @@ New-Sleepers
 $data = "$Lab\data"; Copy-Item -LiteralPath "$root\skills\antidome\data" -Destination $data -Recurse -Force; $env:ANTIDOME_DATA = $data   # two made-up drivers are added to the list
 foreach ($x in @('malicious', 'evil.sys'), @('vulnerable', 'old.sys')) { $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes("adfake $($x[0])"))).Replace('-', '').ToLower(); Add-Content "$data\bad-drivers.tsv" "$h`t$($x[0])`t$($x[1])`tAdFake Inc" }
 # Where Microsoft Defender is on, it stops some of these by itself, together with whoever plants them. So a helper plants them, one at a time.
+Import-Module Defender -ErrorAction SilentlyContinue   # the real one, before a fake one is planted
 $guarded = [bool](Get-MpComputerStatus -ErrorAction SilentlyContinue).RealTimeProtectionEnabled; $planted = 0
 foreach ($f in $Fakes) {
     if ($guarded) {
@@ -95,6 +96,7 @@ foreach ($f in @((State).findings.PSObject.Properties.Value | Where-Object { $_.
 if ((($report -join "`n").Length / 4) -gt 2500) { Fail 'the report is longer than 2,500 tokens' }
 
 Test-Texts
+if (Test-Path "$Lab\hijacked.txt") { Fail 'AntiDome loaded a fake helper module' }
 
 "`n== 4. was every fake found?"
 $all = @((State).findings.PSObject.Properties); $found = 0

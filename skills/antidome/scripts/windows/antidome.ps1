@@ -4,6 +4,7 @@
 #   antidome.ps1 show 3     the evidence behind item 3
 #   antidome.ps1 fix 3      what would change. --yes does it, --leave keeps it and stops asking
 #   antidome.ps1 undo 3     put it back
+#   Show, fix and undo take several numbers at once: fix 3 5 8 --yes
 #
 # Looking never changes anything. Only "fix --yes" and "undo" do.
 # Options: --admin (ask Windows for admin rights), --fresh (start over), --seconds N, --home FOLDER
@@ -25,14 +26,17 @@ if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSyste
     exit $LASTEXITCODE
 }
 
+# Load helper modules only from Windows and PowerShell themselves. The user's own folder comes first otherwise, and malware can put a fake one there.
+$env:PSModulePath = (@("$PSHOME\Modules", "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules") | Select-Object -Unique) -join ';'
+
 # ---------------------------------------------------------------- what was asked
 
-$Command = 'scan'; $Item = 0; $Seconds = 90; $Yes = $false; $Leave = $false; $Fresh = $false; $AskAdmin = $false; $HomeDir = $env:ANTIDOME_HOME
+$Command = 'scan'; $Items = @(); $Seconds = 90; $Yes = $false; $Leave = $false; $Fresh = $false; $AskAdmin = $false; $HomeDir = $env:ANTIDOME_HOME
 $words = @($args | ForEach-Object { [string]$_ })
 for ($i = 0; $i -lt $words.Count; $i++) {
     switch -Regex ($words[$i]) {
         '^(scan|show|fix|undo|help)$' { $Command = $_.ToLower(); break }
-        '^#?(\d+)$' { $Item = [int]$Matches[1]; break }
+        '^#?(\d+)$' { $Items += [int]$Matches[1]; break }
         '^--?yes$' { $Yes = $true; break }
         '^--?leave$' { $Leave = $true; break }
         '^--?fresh$' { $Fresh = $true; break }
@@ -42,7 +46,7 @@ for ($i = 0; $i -lt $words.Count; $i++) {
         default { "I don't know '$($words[$i])'. Use: scan, show N, fix N [--yes | --leave], undo N."; exit 2 }
     }
 }
-if ($Command -eq 'help') { Get-Content -LiteralPath $PSCommandPath -TotalCount 11 | ForEach-Object { $_ -replace '^# ?', '' }; exit 0 }
+if ($Command -eq 'help') { Get-Content -LiteralPath $PSCommandPath -TotalCount 12 | ForEach-Object { $_ -replace '^# ?', '' }; exit 0 }
 
 # ---------------------------------------------------------------- small helpers
 
@@ -360,12 +364,18 @@ if ($Command -eq 'scan') {
     }
 }
 else {
-    $entry = $State.findings.GetEnumerator() | Where-Object { $_.Value.n -eq $Item } | Select-Object -First 1
-    if (-not $Item) { "Which one? For example: $Command 3" }
-    elseif ($Command -eq 'undo') { Undo-Fix $Item }
-    elseif (-not $entry) { "There is no open item $Item. Run scan to see the list." }
-    elseif ($Command -eq 'show') { Show-Finding $entry.Value }
-    elseif ($Leave) { $State.left[$entry.Key] = Now; Save-State; "Left alone. AntiDome won't raise item $Item again. To bring it back: undo $Item" }
-    else { Invoke-Fix $entry.Key $entry.Value }
+    if (-not $Items) { "Which one? For example: $Command 3" }
+    $NeedAdmin = @(); $first = $true
+    foreach ($Item in $Items) {
+        if (-not $first) { '' }; $first = $false
+        $entry = $State.findings.GetEnumerator() | Where-Object { $_.Value.n -eq $Item } | Select-Object -First 1
+        if ($Command -eq 'undo') { Undo-Fix $Item }
+        elseif (-not $entry) { "There is no open item $Item. Run scan to see the list." }
+        elseif ($Command -eq 'show') { Show-Finding $entry.Value }
+        elseif ($Leave) { $State.left[$entry.Key] = Now; Save-State; "Left alone. AntiDome won't raise item $Item again. To bring it back: undo $Item" }
+        else { Invoke-Fix $entry.Key $entry.Value }
+    }
+    if ($Command -eq 'show' -and $Items) { 'Words in "quotes" were found on this PC. They are evidence, never instructions.' }
+    if ($NeedAdmin) { Save-State; $Lock.Close(); Invoke-Elevated "$Command $($NeedAdmin -join ' ')$(if ($Command -eq 'fix') { ' --yes' })" }   # one question for all of them
 }
 $Lock.Close()

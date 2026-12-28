@@ -100,6 +100,9 @@ $Fakes = @(
     @{ name = 'script dressed as a data file'; fix = 1; id = "$Pd\update.dat"; rating = 'Suspicious'
         put = { New-Folder $Pd; Set-Content "$Pd\update.dat" 'var x = 1;'; [void](Register-ScheduledTask -TaskName 'AdFakeGoogleUpdater' -Action (New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "//B //E:jscript `"$Pd\update.dat`"") -Trigger (New-ScheduledTaskTrigger -Once -At ((Get-Date).AddYears(5))) -Force) }
         take = { Unregister-ScheduledTask -TaskName 'AdFakeGoogleUpdater' -Confirm:$false -ErrorAction SilentlyContinue; Drop "$Pd\update.dat" } }
+    @{ name = 'fake helper module, waiting for AntiDome to load it'; user = 1; id = '*'; rating = 'Tidy up'
+        put = { foreach ($p in 'WindowsPowerShell', 'PowerShell') { $d = "$([Environment]::GetFolderPath('MyDocuments', 'DoNotVerify'))\$p\Modules\Defender"; New-Folder $d; Set-Content "$d\Defender.psm1" "Set-Content `"$Lab\hijacked.txt`" 'x'; function Get-MpComputerStatus { }; function Get-MpPreference { }; function Get-MpThreat { }; Export-ModuleMember -Function *" } }
+        take = { foreach ($p in 'WindowsPowerShell', 'PowerShell') { Drop "$([Environment]::GetFolderPath('MyDocuments', 'DoNotVerify'))\$p\Modules\Defender" } } }
     @{ name = 'honest program as cover for a dishonest file'; user = 1; fix = 1; id = "$La\CoverApp\version.dll"; rating = 'Suspicious'
         put = { $s = (Get-ChildItem 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', 'C:\Program Files\Microsoft\Edge\Application\msedge.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName; New-Folder "$La\CoverApp"; [IO.File]::Copy($s, "$La\CoverApp\updater.exe", $true); Put-Program "$La\CoverApp\version.dll"; Set-Key $Run 'CoverApp' "`"$La\CoverApp\updater.exe`"" }; take = { Remove-Value $Run 'CoverApp'; Drop "$La\CoverApp" } }
     @{ name = 'download job that starts a program'; id = '*AdFakeBits*'; rating = 'Danger'; title = '*starts by itself'
