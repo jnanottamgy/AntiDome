@@ -45,8 +45,10 @@ needs_admin() {
     *) return 1 ;;
   esac
 }
-# Things AntiDome refuses to move, whatever a list or an AI says.
+# Things AntiDome refuses to touch, whatever a list or an AI says.
 precious() {
+  case $1 in /dev/shm/*) ;; /dev | /dev/* | /proc | /proc/* | /sys | /sys/*) echo 'the system itself needs it'; return ;; esac
+  if [ -e "$1" ] && [ ! -f "$1" ] && [ ! -d "$1" ] && [ ! -L "$1" ]; then echo 'it is not an ordinary file'; return; fi
   case $1 in
     /System/* | /boot/* | */security/* | /etc/pam.d/*) echo 'it is part of the system' ;;
     /bin/* | /sbin/* | /lib/* | /lib64/* | /usr/bin/* | /usr/sbin/* | /usr/lib/* | /usr/libexec/*) [ -n "$(printf '%s\n' "$1" | unowned)" ] || echo 'it is part of the system' ;;   # a stranger among them may go
@@ -77,7 +79,7 @@ do_step() {
       label=${a%% *} file=${a#* }; on=$(unit "$label" is-enabled "${file##*/}" 2>/dev/null); unit "$label" disable --now "${file##*/}"
       place=$(new_place) || return 1; mv -- "$file" "$place/item" || return 1; unit "$label" daemon-reload; echo "unit-on:$place|$label|${on:-no}|$file" ;;
     cron-off:*) cron -l 2>/dev/null >"$WORK/cron" && mark on "$a" <"$WORK/cron" | cron - || return 1; echo "cron-on:$a" ;;
-    close:*) mode=$(mode_of "$a"); chmod o-w "$a" || return 1; echo "open:$mode|$a" ;;
+    close:*) [ -f "$a" ] && [ ! -L "$a" ] || { echo 'left as it is, because it is not an ordinary file' >&2; return 1; }; mode=$(mode_of "$a"); chmod o-w "$a" || return 1; echo "open:$mode|$a" ;;
     line-off:*) mark_file on "${a%%|*}" "${a#*|}" || return 1; echo "line-on:$a" ;;
     defaults-remove:*) line=$(defaults read "${a% *}" "${a##* }" 2>/dev/null); defaults delete "${a% *}" "${a##* }" || return 1; echo "defaults-back:$a|$line" ;;
     mac-firewall:*) /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on >/dev/null || return 1; echo mac-firewall-off: ;;
@@ -110,7 +112,7 @@ still_there() {
     quarantine:* | launch-off:*) [ -e "$a" ] ;;
     unit-off:*) [ -e "${a#* }" ] ;;
     cron-off:*) cron -l 2>/dev/null | grep -Fxq -- "$a" ;;
-    close:*) [ -n "$(find -L "$a" -maxdepth 0 -perm -0002)" ] ;;
+    close:*) [ -n "$(find "$a" -maxdepth 0 -type f -perm -0002)" ] ;;
     line-off:*) grep -Fxq -- "${a#*|}" "${a%%|*}" ;;
     *) return 1 ;;
   esac

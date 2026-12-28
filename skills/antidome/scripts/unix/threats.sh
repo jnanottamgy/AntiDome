@@ -100,7 +100,7 @@ main_file() {
   local w first='' n=0
   while IFS= read -r w; do
     n=$((n + 1)); [ $n -gt 12 ] && break
-    case $w in -* | *=*) continue ;; '~/'*) w=$ME/${w#\~/} ;; esac
+    case $w in -* | *=* | /dev/[!s]* | /dev/s[!h]* | /proc/* | /sys/*) continue ;; '~/'*) w=$ME/${w#\~/} ;; esac   # devices are not programs. /dev/shm is a folder
     case $w in /*) ;; *) [ -z "$first" ] && w=$(command -v "$w" 2>/dev/null) || continue; case $w in /*) ;; *) continue ;; esac ;; esac
     if printf '%s' "${w##*/}" | grep -Eq "$TOOLS"; then first=${first:-$w}; continue; fi
     printf '%s' "$w"; return
@@ -224,7 +224,7 @@ find_startup() {
           script_signs_of "$f" ;;
         esac
         # Something the system starts with full rights, that anyone may change, gives full rights to anyone
-        case $step in unit-off:system* | line-off:/etc/* | line-off:/var/* | quarantine:/etc/* | launch-off:/Library/LaunchDaemons/*) [ -n "$(find -L "$f" -maxdepth 0 -perm -0002 2>/dev/null)" ] && case "$open_steps" in *":$f"$'\n'*) ;; *) open="${open:+$open, }$f"; open_steps="${open_steps}close:$f"$'\n' ;; esac ;; esac
+        case $step in unit-off:system* | line-off:/etc/* | line-off:/var/* | quarantine:/etc/* | launch-off:/Library/LaunchDaemons/*) [ -n "$(find -L "$f" -maxdepth 0 -type f -perm -0002 2>/dev/null)" ] && case "$open_steps" in *":$f"$'\n'*) ;; *) open="${open:+$open, }$f"; open_steps="${open_steps}close:$f"$'\n' ;; esac ;; esac
       fi ;;
     esac
     if [ -n "$packed" ]; then

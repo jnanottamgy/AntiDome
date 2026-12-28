@@ -328,18 +328,18 @@ function Write-Report {
     $open = Get-Open; $new = if ($State.before) { @($open | Where-Object { $_.new }).Count } else { 0 }
     if ($new -gt 5) { "$new of the items below are new since the last scan." }
     $say = @{ 'Danger' = 'DANGER'; 'Suspicious' = 'SUSPICIOUS (use show before telling the user what it is)'; 'Weak spot' = 'WEAK SPOTS'; 'Tidy up' = 'TIDY UP' }
-    $max = @{ 'Danger' = 8; 'Suspicious' = 6; 'Weak spot' = 7; 'Tidy up' = 5 }
+    $max = @{ 'Danger' = 7; 'Suspicious' = 5; 'Weak spot' = 7; 'Tidy up' = 4 }
     foreach ($rating in $Order) {
         $these = @($open | Where-Object { $_.rating -eq $rating })
         if (-not $these) { if ($rating -eq 'Danger') { ''; 'DANGER: nothing so far' }; continue }
         ''; $say[$rating]
         foreach ($f in ($these | Select-Object -First $max[$rating])) {
             "[$($f.n)] $($f.title)$(if ($f.new -and $new -and $new -le 5) { ' (NEW since the last scan)' })"
-            if ($f.what) { "    what: $(Quote $f.what 130)" }
+            if ($f.what) { "    what: $(Quote $f.what 115)" }
             if ($f.why) { "    why:  $((@($f.why) | Select-Object -First 3) -join '; ')" }
             "    fix:  $($f.how)"
         }
-        if ($rating -in 'Danger', 'Suspicious') { foreach ($f in ($these | Select-Object -Skip $max[$rating])) { "[$($f.n)] $($f.title)$(if ($f.what) { ': ' + (Quote $f.what 90) })" } }   # these are always listed, however many there are
+        if ($rating -in 'Danger', 'Suspicious') { foreach ($f in ($these | Select-Object -Skip $max[$rating])) { "[$($f.n)] $($f.title)$(if ($f.what) { ': ' + (Quote $f.what 80) })" } }   # these are always listed, however many there are
         elseif ($these.Count -gt $max[$rating]) { "    and $($these.Count - $max[$rating]) more like these. They appear as you deal with the ones above." }
     }
     if ($State.good) { ''; "GOOD: $($State.good -join '; ')" }
