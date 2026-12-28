@@ -94,7 +94,10 @@ function Invoke-Many([object[]]$Items, [scriptblock]$Script, [object[]]$With = @
 }
 
 function ConvertTo-Plain($x) {
-    if ($x -is [Management.Automation.PSCustomObject]) { $h = @{}; foreach ($p in $x.PSObject.Properties) { $h[$p.Name] = ConvertTo-Plain $p.Value }; return $h }
+    if ($x -is [Management.Automation.PSCustomObject]) {
+        $names = @($x.PSObject.Properties | ForEach-Object { $_.Name }); if ($names.Count -eq 2 -and $names -contains 'value' -and $names -contains 'Count') { return , @(ConvertTo-Plain $x.value) }   # how Windows PowerShell sometimes writes a plain list
+        $h = @{}; foreach ($p in $x.PSObject.Properties) { $h[$p.Name] = ConvertTo-Plain $p.Value }; return $h
+    }
     if ($x -is [Array]) { $a = New-Object Collections.ArrayList; foreach ($e in $x) { [void]$a.Add((ConvertTo-Plain $e)) }; return , $a.ToArray() }
     $x
 }
@@ -150,9 +153,8 @@ if ([IO.File]::Exists($StateFile)) { try { $State = ConvertTo-Plain ([IO.File]::
 if (-not $State -or $State.format -ne 1) { $State = @{ format = 1; next = 1; numbers = @{}; left = @{}; findings = @{}; actions = @() } }
 
 function Save-State {
-    $temp = "$StateFile.new"
-    [IO.File]::WriteAllText($temp, (ConvertTo-Json $State -Depth 12 -Compress), (New-Object Text.UTF8Encoding $false))
-    Move-Item -LiteralPath $temp -Destination $StateFile -Force
+    try { $temp = "$StateFile.new"; [IO.File]::WriteAllText($temp, (ConvertTo-Json $State -Depth 12 -Compress), (New-Object Text.UTF8Encoding $false)); Move-Item -LiteralPath $temp -Destination $StateFile -Force }
+    catch { if ($State.gaps) { Add-Gap 'Carrying on where it stopped' "AntiDome could not save its notes: $(Format-Text $_.Exception.Message 90)" } }
 }
 
 # ---------------------------------------------------------------- who and where
@@ -207,7 +209,7 @@ function Get-Score($Signs) {
     # The strongest sign in each group counts in full, the rest of that group at a third.
     $total = 0; $groups = @{}
     foreach ($x in ($Signs | Sort-Object { - $_.p })) { if ($groups[$x.g]) { $total += [int]($x.p / 3) } else { $total += $x.p; $groups[$x.g] = $true } }
-    @{ points = $total; groups = $groups.Count; proof = [bool]$groups['proof'] }
+    @{ points = $total; groups = $groups.Count; proof = [bool]($groups['proof'] -or $groups['door']) }
 }
 function Get-Rating($Signs) {
     $r = Get-Score $Signs
@@ -247,6 +249,8 @@ function Get-Signature([string]$Path) {
     if ($c) { @{ status = $c[3]; signer = $c[4]; windows = ($c[5] -eq 'True') } } else { @{ status = 'unknown'; signer = ''; windows = $false } }
 }
 
+function Write-Time([string]$What) { if ($env:ANTIDOME_DEBUG) { [Console]::Error.WriteLine(('[{0}] now at {1:n1}s' -f $What, $Clock.Elapsed.TotalSeconds)) } }
+Write-Time 'main file read'
 . (Join-Path $Here 'threats.ps1')
 . (Join-Path $Here 'loopholes.ps1')
 . (Join-Path $Here 'health.ps1')
@@ -265,27 +269,48 @@ $Steps = @(
 )
 $FirstLook = 14
 
+# On a sick PC, parts of Windows can hang for ever. If one check gets stuck, a second thread ends this run,
+# and the next run skips that check and says so.
+$TryingFile = Join-Path $StateDir 'trying'
+$ScanDone = New-Object Threading.ManualResetEvent $false   # wakes that thread up when all is well. Otherwise Windows PowerShell waits for it before it closes
+function Start-Watchdog([int]$After) {
+    $w = [PowerShell]::Create(); [void]$w.AddScript({ param($ms, $file, $done) if ($done.WaitOne($ms)) { return }; $step = try { [IO.File]::ReadAllText($file) } catch { '' }; if ($step) { [Console]::Out.WriteLine("AntiDome got stuck on '$step' and stopped. Nothing was changed. Run scan again: it will skip that check and carry on."); [Console]::Out.Flush(); [Environment]::Exit(5) } }).AddArgument($After * 1000).AddArgument($TryingFile).AddArgument($ScanDone); [void]$w.BeginInvoke()
+}
+
 function Start-Scan {
+    Write-Time 'all files read'
     if (-not $Fresh -and $State.step -ge $Steps.Count -and (Now) - $State.finished -lt 3600) { return }
     if ($Fresh -or -not $State.started -or $State.step -ge $Steps.Count) {
-        $State.before = @{}; foreach ($k in @($State.findings.Keys)) { $State.before[$k] = 1 }
-        if (-not $State.started) { $State.before = $null }
-        $State.findings = @{}; $State.suspects = @{}; $State.good = @(); $State.gaps = @{}; $State.step = 0; $State.files = 0; $State.programs = 0; $State.bytes = 0; $State.queue = @(); $State.started = Now; $State.machine = Get-Machine; $State.finished = 0; $State.checked = @{}
+        $before = $null; if ($State.started) { $before = @{}; foreach ($k in @($State.findings.Keys)) { $before[$k] = 1 } }
+        # A new scan starts from nothing. Only the item numbers, what the user wants left alone and what can be undone are kept.
+        $script:State = @{
+            format = 1; next = $State.next; numbers = $State.numbers; left = $State.left; actions = $State.actions; before = $before; started = Now; finished = 0; first = 0; step = 0; machine = Get-Machine
+            findings = @{}; suspects = @{}; good = @(); gaps = @{}; checked = @{}; queue = @(); todo = @(); walked = @(); files = 0; programs = 0; bytes = 0; shut = 0; drivers = 0
+        }
     }
-    $State.admin = $IsAdmin
+    Write-Time 'PC looked up'; $State.admin = $IsAdmin; Import-Rules; Write-Time 'rules read'
+    if ([IO.File]::Exists($TryingFile)) {
+        $stuck = [IO.File]::ReadAllText($TryingFile); [IO.File]::Delete($TryingFile)
+        if ($State.step -lt $Steps.Count -and $Steps[$State.step].say -eq $stuck) { Add-Gap $stuck 'this check got stuck on this PC and was skipped'; $State.step++ }
+    }
+    Start-Watchdog ($Seconds + 45)
+    $PSDefaultParameterValues['*:ErrorAction'] = 'SilentlyContinue'   # one missing part of Windows must not end a whole check
     while ($State.step -lt $Steps.Count -and (Left) -gt 8) {
-        $step = $Steps[$State.step]; $Error.Clear(); $began = $Clock.Elapsed.TotalSeconds; $done = $true
-        try { $ErrorActionPreference = 'SilentlyContinue'; $answer = & $step.run; if ($step.again) { $done = [bool]($answer | Select-Object -Last 1) } }
-        catch { Add-Gap $step.say "this check failed: $(Format-Text $_.Exception.Message 100)" }
-        finally { $ErrorActionPreference = 'Stop' }
-        if ($env:ANTIDOME_DEBUG) { [Console]::Error.WriteLine('[{0}] {1:n1}s' -f $step.say, ($Clock.Elapsed.TotalSeconds - $began)); foreach ($e in $Error) { [Console]::Error.WriteLine("    $($e.Exception.Message.Trim()) @ $($e.InvocationInfo.ScriptName | Split-Path -Leaf):$($e.InvocationInfo.ScriptLineNumber)") } }
-        if ($done) { $State.step++ }
-        Invoke-Judge
+        $step = $Steps[$State.step]; Save-State; [IO.File]::WriteAllText($TryingFile, $step.say); $Error.Clear(); $began = $Clock.Elapsed.TotalSeconds; $failed = $null
+        $ErrorActionPreference = 'SilentlyContinue'
+        try { $answer = & $step.run } catch { $failed = $_ }
+        # PCs are full of surprises. If something odd ends a check, run it again outside "try": PowerShell then skips only the line that fails.
+        if ($failed) { Add-Gap $step.say "part of this check failed: $(Format-Text $failed.Exception.Message 100)"; $answer = & $step.run }
+        $done = if ($step.again) { [bool]($answer | Select-Object -Last 1) } else { $true }
+        Invoke-Judge; $ErrorActionPreference = 'Stop'
+        if ($env:ANTIDOME_DEBUG) { [Console]::Error.WriteLine(('[{0}] {1:n1}s, now at {2:n1}s' -f $step.say, ($Clock.Elapsed.TotalSeconds - $began), $Clock.Elapsed.TotalSeconds)); foreach ($e in @($Error | Where-Object { "$_" -notmatch 'does not exist|No events were found|No MSFT_|not an event log|No matching|Could not open the alternate' })) { [Console]::Error.WriteLine("    $($e.Exception.Message.Trim()) @ $($e.InvocationInfo.ScriptName | Split-Path -Leaf):$($e.InvocationInfo.ScriptLineNumber)") } }
+        [IO.File]::Delete($TryingFile); if ($done) { $State.step++ }
         if ($State.step -ge $FirstLook -and -not $State.first) { $State.first = Now; break }
         if (-not $done) { break }
     }
+    $PSDefaultParameterValues.Remove('*:ErrorAction')
     if ($State.step -ge $Steps.Count -and -not $State.finished) { $State.finished = Now }
-    Save-Seen
+    [void]$ScanDone.Set(); Save-Seen
 }
 
 # ---------------------------------------------------------------- the report
@@ -300,20 +325,22 @@ function Write-Report {
     elseif ($State.step -ge $FirstLook) { "Progress: FIRST LOOK DONE. Whole PC about $(Get-Percent)% ($('{0:n0}' -f $State.files) files so far). NOT FINISHED: run scan again to carry on." }
     else { "Progress: first look, $($State.step) of $FirstLook checks done. NOT FINISHED: run scan again to carry on." }
     if ($m.work) { 'This looks like a work PC. Look, but let the IT team do the fixing.' }
-    $open = Get-Open
+    $open = Get-Open; $new = if ($State.before) { @($open | Where-Object { $_.new }).Count } else { 0 }
+    if ($new -gt 5) { "$new of the items below are new since the last scan." }
     $say = @{ 'Danger' = 'DANGER'; 'Suspicious' = 'SUSPICIOUS (use show before telling the user what it is)'; 'Weak spot' = 'WEAK SPOTS'; 'Tidy up' = 'TIDY UP' }
-    $max = @{ 'Danger' = 12; 'Suspicious' = 8; 'Weak spot' = 9; 'Tidy up' = 6 }
+    $max = @{ 'Danger' = 8; 'Suspicious' = 6; 'Weak spot' = 7; 'Tidy up' = 5 }
     foreach ($rating in $Order) {
         $these = @($open | Where-Object { $_.rating -eq $rating })
         if (-not $these) { if ($rating -eq 'Danger') { ''; 'DANGER: nothing so far' }; continue }
         ''; $say[$rating]
         foreach ($f in ($these | Select-Object -First $max[$rating])) {
-            "[$($f.n)] $($f.title)$(if ($f.new -and $State.before) { ' (NEW since last time)' })"
+            "[$($f.n)] $($f.title)$(if ($f.new -and $new -and $new -le 5) { ' (NEW since the last scan)' })"
             if ($f.what) { "    what: $(Quote $f.what 130)" }
-            if ($f.why) { "    why:  $((@($f.why) | Select-Object -First 5) -join '; ')" }
+            if ($f.why) { "    why:  $((@($f.why) | Select-Object -First 3) -join '; ')" }
             "    fix:  $($f.how)"
         }
-        if ($these.Count -gt $max[$rating]) { "    and $($these.Count - $max[$rating]) more like these. They appear as you deal with the ones above." }
+        if ($rating -in 'Danger', 'Suspicious') { foreach ($f in ($these | Select-Object -Skip $max[$rating])) { "[$($f.n)] $($f.title)$(if ($f.what) { ': ' + (Quote $f.what 90) })" } }   # these are always listed, however many there are
+        elseif ($these.Count -gt $max[$rating]) { "    and $($these.Count - $max[$rating]) more like these. They appear as you deal with the ones above." }
     }
     if ($State.good) { ''; "GOOD: $($State.good -join '; ')" }
     if ($State.gaps.Count) { ''; 'NOT CHECKED (never call these clean)'; foreach ($g in ($State.gaps.GetEnumerator() | Sort-Object Key)) { "- $($g.Key): $($g.Value)" }; if (-not $IsAdmin) { '  "scan --admin" covers what needs admin rights. Windows will ask the user to agree.' } }
@@ -323,22 +350,22 @@ function Write-Report {
 
 # ---------------------------------------------------------------- go
 
-try {
-    switch ($Command) {
-        'scan' {
-            if ($AskAdmin -and -not $IsAdmin) { Save-State; $Lock.Close(); Invoke-Elevated "scan --seconds $Seconds$(if ($Fresh) { ' --fresh' })"; break }
-            Start-Scan; Save-State
-            $report = @(Write-Report); [IO.File]::WriteAllLines((Join-Path $StateDir 'report.txt'), [string[]]$report, (New-Object Text.UTF8Encoding $false)); $report
-        }
-        default {
-            $entry = $State.findings.GetEnumerator() | Where-Object { $_.Value.n -eq $Item } | Select-Object -First 1
-            if (-not $Item) { "Which one? For example: $Command 3" }
-            elseif ($Command -eq 'undo') { Undo-Fix $Item }
-            elseif (-not $entry) { "There is no open item $Item. Run scan to see the list." }
-            elseif ($Command -eq 'show') { Show-Finding $entry.Value }
-            elseif ($Leave) { $State.left[$entry.Key] = Now; Save-State; "Left alone. AntiDome won't raise item $Item again. To bring it back: undo $Item" }
-            else { Invoke-Fix $entry.Key $entry.Value }
-        }
+# There is no "try" around this on purpose: inside one, a single failing line would end a whole check.
+if ($Command -eq 'scan') {
+    if ($AskAdmin -and -not $IsAdmin) { Save-State; $Lock.Close(); Invoke-Elevated "scan --seconds $Seconds$(if ($Fresh) { ' --fresh' })" }
+    else {
+        Start-Scan; Save-State; $report = @(Write-Report)
+        try { [IO.File]::WriteAllLines((Join-Path $StateDir 'report.txt'), [string[]]$report, (New-Object Text.UTF8Encoding $false)) } catch { }
+        $report; Write-Time 'end'
     }
 }
-finally { try { $Lock.Close() } catch { } }
+else {
+    $entry = $State.findings.GetEnumerator() | Where-Object { $_.Value.n -eq $Item } | Select-Object -First 1
+    if (-not $Item) { "Which one? For example: $Command 3" }
+    elseif ($Command -eq 'undo') { Undo-Fix $Item }
+    elseif (-not $entry) { "There is no open item $Item. Run scan to see the list." }
+    elseif ($Command -eq 'show') { Show-Finding $entry.Value }
+    elseif ($Leave) { $State.left[$entry.Key] = Now; Save-State; "Left alone. AntiDome won't raise item $Item again. To bring it back: undo $Item" }
+    else { Invoke-Fix $entry.Key $entry.Value }
+}
+$Lock.Close()
