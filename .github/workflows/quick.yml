@@ -1,0 +1,26 @@
+name: links2
+on: { push: { branches: ['probe/win14'] } }
+permissions: { contents: read }
+concurrency: { group: links, cancel-in-progress: true }
+jobs:
+  l:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'; New-Item -ItemType Directory C:\lab, C:\lab\real -Force | Out-Null; cmd /c mklink /J C:\lab\junction C:\lab\real | Out-Null; cmd /c mklink /D C:\lab\symlink C:\lab\real | Out-Null
+          @'
+          "== $(whoami), admin: $(([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators'))"
+          foreach ($p in 'C:\lab\junction', 'C:\lab\symlink', 'C:\Users\All Users', 'C:\Documents and Settings', 'C:\lab\real') {
+            $i = Get-Item -LiteralPath $p -Force; $t = [Diagnostics.Stopwatch]::StartNew(); $q = (& fsutil.exe reparsepoint query $p 2>&1 | Select-Object -First 2) -join ' '; "$p | attributes $([int]$i.Attributes) | LinkType '$($i.LinkType)' | fsutil ($($t.ElapsedMilliseconds) ms): $q"
+          }
+          $t = [Diagnostics.Stopwatch]::StartNew(); $d = & cmd.exe /d /c 'dir /AL "C:\lab"' 2>&1; "dir took $($t.ElapsedMilliseconds) ms"; $d
+          & cmd.exe /d /c 'dir /AL "C:\Users"' 2>&1
+          '== the methods behind LinkType'; $m = [Microsoft.PowerShell.Commands.InternalSymbolicLinkLinkCodeMethods]; $m.GetMethods() | Where-Object { $_.IsStatic } | ForEach-Object { "$_" }
+          try { "direct: '$([Microsoft.PowerShell.Commands.InternalSymbolicLinkLinkCodeMethods]::GetLinkType([psobject](Get-Item C:\lab\junction -Force)))'" } catch { "direct failed: $($_.Exception.Message)" }
+          '@ -replace '(?m)^          ', '' | Set-Content C:\lab\q.ps1
+          & powershell -NoProfile -ExecutionPolicy Bypass -File C:\lab\q.ps1
+          $pw = ConvertTo-SecureString 'Ad-Test-9281!' -AsPlainText -Force; New-LocalUser adsmall -Password $pw | Out-Null; Add-LocalGroupMember Users adsmall
+          $c = New-Object Management.Automation.PSCredential 'adsmall', $pw; icacls C:\lab /grant 'Users:(OI)(CI)M' | Out-Null
+          Start-Process powershell -Credential $c -WorkingDirectory C:\lab -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File C:\lab\q.ps1' -RedirectStandardOutput C:\lab\o.txt -RedirectStandardError C:\lab\e.txt -Wait; Get-Content C:\lab\o.txt, C:\lab\e.txt; exit 0
