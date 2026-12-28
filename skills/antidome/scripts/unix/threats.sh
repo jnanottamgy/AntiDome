@@ -70,7 +70,11 @@ around() { # FILE
   printf '%s' "$d" | grep -Eiq '(^|[^a-z])(crack(ed|s)?|keygen|activator|cheats?|aimbot|unlocker|repack|nulled|warez)([^a-z]|$)' && printf 'crack\t30\tcame with cracked software or a game cheat, the most common way to catch malware\n'
 }
 # Who vouches for this program? Prints: apple, company NAME, package NAME, adhoc, none, changed, or unknown
-vouch() {
+vouch() { # remembers its answers, because many checks ask about the same file
+  local out; out=$(K=$1 awk -F'\t' '$1 == ENVIRON["K"] { print $2; exit }' "$WORK/vouched" 2>/dev/null)
+  [ -n "$out" ] || { out=$(who_vouches "$1"); printf '%s\t%s\n' "$1" "$out" >>"$WORK/vouched"; }; printf '%s\n' "$out"
+}
+who_vouches() {
   local out
   if [ $SYSTEM = mac ]; then
     out=$(codesign -dv --verbose=2 "$1" 2>&1)
@@ -78,7 +82,8 @@ vouch() {
       *'not signed at all'*) case $(head -c 2 "$1" 2>/dev/null) in '#!') echo script ;; *) echo none ;; esac; return ;;
       *'Signature=adhoc'*) echo adhoc; return ;;
     esac
-    if ! codesign --verify "$1" 2>/dev/null; then case $(codesign --verify "$1" 2>&1) in *'has been modified'* | *'invalid signature'* | *'sealed resource'*) echo changed; return ;; esac; fi
+    # This reads every byte of an app. For a huge one the name of who signed it has to do
+    case $(at_most 5 codesign --verify "$1" 2>&1) in *'has been modified'* | *'invalid signature'* | *'sealed resource'*) echo changed; return ;; esac
     case $out in
       *'Authority=Software Signing'* | *'Authority=Apple Mac OS Application Signing'*) echo apple ;;
       *'Authority=Developer ID Application: '*) echo "company $(printf '%s\n' "$out" | sed -n 's/^Authority=Developer ID Application: //p' | head -1)" ;;
@@ -87,6 +92,7 @@ vouch() {
     esac
   else
     local p=$1; for p in "$1" "${1#/usr}" "/usr$1"; do
+      case $1 in "$ME"/* | /home/* | /tmp/* | /var/tmp/* | /dev/shm/* | /mnt/* | /media/*) break ;; esac   # no package puts anything there, and asking takes long
       if have dpkg-query; then out=$(dpkg-query -S "$p" 2>/dev/null | head -1 | cut -d: -f1); elif have rpm; then out=$(rpm -qf --qf '%{NAME}\n' "$p" 2>/dev/null | grep -v 'not owned' | head -1); elif have pacman; then out=$(pacman -Qoq "$p" 2>/dev/null); elif have apk; then out=$(apk info -W "$p" 2>/dev/null | sed -n 's/.*owned by //p'); else echo unknown; return; fi
       [ -n "$out" ] && { echo "package $out"; return; }
     done
@@ -491,30 +497,45 @@ look_in() { # FOLDER
     l ~ rx || f ~ /\342\200[\213-\217\252-\256]|\342\201[\246-\251]|      *\.[a-z]+$/ || l ~ /ignore.*(previous|instruction)|you.are.an?.ai/ { print "look\t" $0 }
     END { print "count\t" n + 0 }'
 }
-loose_programs() { # programs in places where any program can write
-  find "$@" -type f \( -perm -0100 -o -perm -0010 -o -perm -0001 \) 2>/dev/null | head -3000 | while IFS= read -r f; do
-    case $(LC_ALL=C head -c 4 "$f" 2>/dev/null | LC_ALL=C od -An -tx1 | tr -d ' \n') in 7f454c46 | cffaedfe | cafebabe | feedfacf) echo "$f" ;; 2321*) echo "$f" ;; esac
-  done
+# Reads a list of files and prints those that begin like a program (or, with "scripts", like a script). Starts nothing else, so thousands are no problem
+real_programs() {
+  local LC_ALL=C f h
+  while IFS= read -r f; do h=''; IFS= read -r -n 4 h <"$f"; case $h in $'\177ELF' | $'\317\372\355\376' | $'\312\376\272\276' | $'\376\355\372\317' | MZ*) printf '%s\n' "$f" ;; '#!'*) [ "$1" = scripts ] && printf '%s\n' "$f" ;; esac; done 2>/dev/null
 }
+# Files that deserve a closer look, newest first. A full computer can have thousands of them, so there is a list that keeps its place
+risky_list() {
+  find /tmp /var/tmp /dev/shm /Users/Shared -type f \( -perm -0100 -o -perm -0010 -o -perm -0001 \) | head -20000 | real_programs scripts | newest_first | head -1500 | sed "s/^/loose$T/"
+  find "$ME/Downloads" "$ME/Desktop" -maxdepth 4 -type f \( -name '*.sh' -o -name '*.command' -o -name '*.tool' -o -name '*.scpt' -o -name '*.applescript' -o -name '*.desktop' -o -name '*.py' \) -size -2000k | newest_first | head -1500 | sed "s/^/script$T/"
+  # A "picture" that starts like a program is no picture
+  find "$ME/Downloads" "$ME/Desktop" "$ME/Documents" /tmp -maxdepth 5 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.pdf' -o -iname '*.doc*' -o -iname '*.xls*' -o -iname '*.txt' -o -iname '*.mp3' -o -iname '*.mp4' \) -size +1k | head -30000 | real_programs | sed "s/^/picture$T/"
+  [ $SYSTEM = mac ] && find /Applications "$ME/Applications" "$ME/Downloads" "$ME/Desktop" /Users/Shared -maxdepth 3 -name '*.app' -prune | grep -v '/Xcode' | newest_first | head -150 | sed "s/^/app$T/"
+} 2>/dev/null
 search_risky() {
-  local f signs
-  if [ $SYSTEM = mac ]; then
-    # macOS asks the user before an app may open these folders. After a "Don't Allow" they simply look empty
-    f=$(for f in Downloads Desktop Documents; do [ -d "$ME/$f" ] && ! ls "$ME/$f" >/dev/null 2>&1 && echo "$f"; done | joined 3)
-    [ -n "$f" ] && gap "The folders $f" 'macOS did not let this app look there. To allow it: System Settings, Privacy & Security, Files and Folders'
-    [ -d "$ME/Library/Safari" ] && ! ls "$ME/Library/Safari" >/dev/null 2>&1 && gap 'Mail, Safari and other things that macOS keeps private' 'to include them: System Settings, Privacy & Security, Full Disk Access, switch on the app this AI runs in, then restart it'
+  local kind f signs n
+  if [ -z "$(get risky)" ]; then
+    if [ $SYSTEM = mac ]; then
+      # macOS asks the user before an app may open these folders. After a "Don't Allow" they simply look empty
+      f=$(for f in Downloads Desktop Documents; do [ -d "$ME/$f" ] && ! ls "$ME/$f" >/dev/null 2>&1 && echo "$f"; done | joined 3)
+      [ -n "$f" ] && gap "The folders $f" 'macOS did not let this app look there. To allow it: System Settings, Privacy & Security, Files and Folders'
+      [ -d "$ME/Library/Safari" ] && ! ls "$ME/Library/Safari" >/dev/null 2>&1 && gap 'Mail, Safari and other things that macOS keeps private' 'to include them: System Settings, Privacy & Security, Full Disk Access, switch on the app this AI runs in, then restart it'
+    fi
+    risky_list >"$STATE/risky"; put risky 1
   fi
-  while IFS= read -r f; do case $f in "$WORK"/* | */antidome*) continue ;; esac
-    # Just lying in a temporary folder means nothing: build tools and AI tools keep their work there
-    signs=$( { name_signs "$f" | grep -v '^place'; [ "$(head -c 2 "$f" 2>/dev/null)" = '#!' ] && script_signs "$f" | awk -F'\t' '$2 >= 60'; } ); [ -n "$signs" ] && { printf '%s\n' "$signs" | add_signs "$f"; sign "$f" place 30 'sits in a temporary or shared folder'; }; done < <(loose_programs /tmp /var/tmp /dev/shm /Users/Shared 2>/dev/null)
-  while IFS= read -r f; do name_signs "$f" | add_signs "$f"; script_signs "$f" | awk -F'\t' '$2 >= 60' | add_signs "$f"; done < <(find "$ME/Downloads" "$ME/Desktop" -maxdepth 4 -type f \( -name '*.sh' -o -name '*.command' -o -name '*.tool' -o -name '*.scpt' -o -name '*.applescript' -o -name '*.desktop' -o -name '*.py' \) -size -2000k 2>/dev/null | head -400)
-  # A "picture" that starts like a program is no picture.
-  while IFS= read -r f; do case $(LC_ALL=C head -c 4 "$f" 2>/dev/null | LC_ALL=C od -An -tx1 | tr -d ' \n') in 7f454c46 | cffaedfe | cafebabe | 4d5a*) sign "$f" disguise 70 'pretends to be a picture or document, but it is a program'; sign "$f" signature 25 'nobody vouches for it' ;; esac; done < <(find "$ME/Downloads" "$ME/Desktop" "$ME/Documents" /tmp -maxdepth 5 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.pdf' -o -iname '*.doc*' -o -iname '*.xls*' -o -iname '*.txt' -o -iname '*.mp3' -o -iname '*.mp4' \) -size +1k 2>/dev/null | head -5000)
-  if [ $SYSTEM = mac ]; then
-    # Apps that nobody signed, or that were changed after signing
-    while IFS= read -r f; do case $(vouch "$f") in none | adhoc) sign "$f" signature 30 'is not signed by a known developer'; case $f in */Downloads/* | */Desktop/* | /tmp/* | /Users/Shared/*) sign "$f" place 25 'an app waiting in your downloads' ;; esac ;; changed) sign "$f" signature 60 'was changed after its maker signed it' ;; esac; done < <(find /Applications "$ME/Applications" "$ME/Downloads" "$ME/Desktop" /Users/Shared -maxdepth 3 -name '*.app' -prune 2>/dev/null | grep -v '/Xcode' | head -150)
-  fi
-  return 0
+  n=$(get risky)
+  while IFS=$T read -r kind f; do
+    [ "$(left)" -gt 4 ] || { put risky "$n"; return 75; }
+    n=$((n + 1)); case $f in "$WORK"/* | */antidome*) continue ;; esac
+    case $kind in
+      loose) # Just lying in a temporary folder means nothing: build tools and AI tools keep their work there
+        signs=$( { name_signs "$f" | grep -v '^place'; [ "$(head -c 2 "$f" 2>/dev/null)" = '#!' ] && script_signs "$f" | awk -F'\t' '$2 >= 60'; } )
+        [ -n "$signs" ] && { printf '%s\n' "$signs" | add_signs "$f"; sign "$f" place 30 'sits in a temporary or shared folder'; } ;;
+      script) name_signs "$f" | add_signs "$f"; script_signs "$f" | awk -F'\t' '$2 >= 60' | add_signs "$f" ;;
+      picture) sign "$f" disguise 70 'pretends to be a picture or document, but it is a program'; sign "$f" signature 25 'nobody vouches for it' ;;
+      app) # nobody signed it, or it was changed after signing
+        case $(vouch "$f") in none | adhoc) sign "$f" signature 30 'is not signed by a known developer'; case $f in */Downloads/* | */Desktop/* | /tmp/* | /Users/Shared/*) sign "$f" place 25 'an app waiting in your downloads' ;; esac ;; changed) sign "$f" signature 60 'was changed after its maker signed it' ;; esac ;;
+    esac
+  done < <(tail -n +"$n" "$STATE/risky")
+  put risky "$n"
 }
 # Packages for JavaScript projects may run a script while they are being installed. Thieves love that.
 npm_packages() {
@@ -557,11 +578,18 @@ notable_files() {
   # Two or more kinds of loot in one odd folder is not a coincidence
   while IFS=$T read -r d m; do d=$(printf '%s' "$d" | tr '\001' '\n'); finding "loot:$d" Danger 'Stolen passwords were collected here' "$d" "the folder holds $(clean "$m" 90); password thieves gather everything in one place before they send it away" 'assume it was sent. Change every password from another device and sign out everywhere, then quarantine this folder. Can be undone' "quarantine:$d"
   done < <(awk -F'\t' '$1 == "note" && $2 ~ /^(\/private)?\/(tmp|var\/tmp|dev\/shm)\/|\/\.cache\/|\/\.local\/share\/|\/Library\// { d = $2; sub(/\/[^\/]*$/, "", d); f = substr($2, length(d) + 2); k = tolower(f); sub(/^((all|my|browser|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari)[ _-]?)*/, "", k); sub(/[ _(.-].*$/, "", k); sub(/s$/, "", k); if (!((d, k) in s)) { s[d, k] = 1; n[d]++ } if (k ~ /^(password|passe|cookie|autofill|card|wallet|seed|discord|login)/) hot[d] = 1; if (length(l[d]) < 80) l[d] = l[d] (l[d] ? ", " : "") f } END { for (d in n) if (n[d] >= 2 && hot[d]) print d "\t" l[d] }' "$WORK/look")
-  while IFS=$T read -r _ f; do
-    f=$(printf '%s' "$f" | tr '\001' '\n'); case $f in "$ME"/Documents/* | "$ME"/Desktop/* | "$ME"/Downloads/* | "$ME"/Pictures/*) ;; *) d=${f%/*}; [ "$d" = "$ME" ] || continue ;; esac
-    if printf '%s' "${f##*/}" | lower | LC_ALL=C grep -Eq "$RANSOM_NOTE"; then finding "ransom:$f" Suspicious 'A note that looks like a ransom demand' "$f" 'such notes appear when malware has locked files for money' 'ask the user if their own files still open. If not, read references/infected.md before anything else' ''
-    elif printf '%s' "${f##*/}" | lower | grep -Eq 'passw|login|recovery|seed|wallet'; then echo "$f" >>"$STATE/lists"; finding password-file 'Weak spot' 'Passwords seem to be kept in an ordinary file' "$(sort -u "$STATE/lists" | joined 4)" 'it is the first thing malware looks for' 'move them into a password manager, then delete the file. Do not open it here' ''; fi
-  done < <(awk -F'\t' '$1 == "note"' "$WORK/look")
+  # Ransom notes and lists of passwords, only in the user's own folders. All at once, because locked computers have thousands of these notes
+  me=$ME/ awk -F'\t' '$1 == "note" && index($2, ENVIRON["me"]) == 1 { f = substr($2, length(ENVIRON["me"]) + 1); if (f !~ /\// || f ~ /^(Documents|Desktop|Downloads|Pictures)\//) print $2 }' "$WORK/look" >"$WORK/notes"
+  [ -s "$WORK/notes" ] || return 0
+  sed 's#.*/##' "$WORK/notes" | lower >"$WORK/names"
+  for kind in ransom lists; do
+    LC_ALL=C grep -nE "$([ $kind = ransom ] && echo "$RANSOM_NOTE" || echo 'passw|login|recovery|seed|wallet')" "$WORK/names" | cut -d: -f1 >"$WORK/hits"; [ -s "$WORK/hits" ] || continue
+    awk 'FILENAME == ARGV[1] { hit[$1] = 1; next } FNR in hit' "$WORK/hits" "$WORK/notes" >>"$STATE/$kind"; sort -u "$STATE/$kind" >"$WORK/hits"; cat "$WORK/hits" >"$STATE/$kind"
+    if [ $kind = lists ]; then finding password-file 'Weak spot' 'Passwords seem to be kept in an ordinary file' "$(joined 4 <"$STATE/lists")" 'it is the first thing malware looks for' 'move them into a password manager, then delete the file. Do not open it here' ''; continue; fi
+    awk '{ n = $0; sub(/.*\//, "", n); if (!c[n]++) first[n] = $0 } END { for (n in c) print c[n] "\t" n "\t" first[n] }' "$STATE/ransom" | while IFS=$T read -r m d f; do   # malware leaves the same note everywhere, so the same name counts as one
+      if [ "$m" -ge 3 ]; then finding "ransom:$d" Danger "The same ransom note in $m folders" "$f" 'malware that locks files for money leaves its note in every folder' 'read references/infected.md before anything else. Do not restart this computer' ''
+      else finding "ransom:$d" Suspicious 'A note that looks like a ransom demand' "$f" 'such notes appear when malware has locked files for money' 'ask the user if their own files still open. If not, read references/infected.md before anything else' ''; fi; done
+  done
 }
 search_drives() {
   local d out n
@@ -590,12 +618,14 @@ ask_antivirus() { # prints the name of the threat, or "clean", or nothing if the
   local out; if have clamdscan && clamdscan --ping 1 >/dev/null 2>&1; then out=$(clamdscan --fdpass --no-summary "$1" 2>/dev/null); elif have clamscan && [ "$(left)" -gt 40 ]; then out=$(clamscan --no-summary "$1" 2>/dev/null); else return; fi
   case $out in *FOUND*) printf '%s' "$out" | sed -n 's/.*: \(.*\) FOUND.*/\1/p' | head -1 ;; *': OK'*) echo clean ;; esac
 }
-judge() {
-  local key f who rating title why how steps starts runs all name
-  cut -f1 "$STATE/signs" | sort -u | while IFS= read -r key; do
-    all=$(awk -F'\t' -v k="$key" '$1 == k { print $2 "\t" $3 "\t" $4 }' "$STATE/signs")
-    grep -Fqx -- "$key $(printf '%s' "$all" | cksum)" "$STATE/judged" && continue
-    printf '%s %s\n' "$key" "$(printf '%s' "$all" | cksum)" >>"$STATE/judged"; f=$(unpack "$key"); how=''
+judge() { # answers 1 if there was no time for all of them
+  local n key f who rating title why how steps starts runs all name
+  # Everyone with new signs, first those that run or start by themselves
+  awk -F'\t' 'FILENAME == ARGV[1] { was[$1] = $2; next } FILENAME == ARGV[2] { linked[$1] = 1; next } { n[$1]++ } END { for (k in n) if (n[k] != was[k]) print ((k in linked) ? 0 : 1) "\t" n[k] "\t" k }' "$STATE/judged" "$STATE/links" "$STATE/signs" | sort >"$WORK/suspects"
+  while IFS=$T read -r _ n key; do
+    [ "$(left)" -gt -15 ] || return 1
+    all=$(K=$key awk -F'\t' '$1 == ENVIRON["K"] { print $2 "\t" $3 "\t" $4 }' "$STATE/signs")
+    printf '%s\t%s\n' "$key" "$n" >>"$STATE/judged"; f=$(unpack "$key"); how=''
     case $f in 'command: '*) ;; *)
       [ -e "$f" ] || printf '%s\n' "$all" | grep -Eqv '^(start|place|running)' || continue
       if [ -e "$f" ]; then
@@ -621,5 +651,5 @@ judge() {
     case $f in 'command: '*) ;; *) if [ -e "$f" ]; then how="${how:+$how, }quarantine it"; steps="$steps"$'\n'"quarantine:$f"; fi ;; esac
     case $how in '') how="take it out by hand: $(printf '%s\n' "$starts" | cut -f2 | head -1)"; [ -n "$starts" ] || how='look into it by hand' ;; 'stop it') how='stop it. It could be started again, so find out where it came from' ;; *) how="$how. Can be undone" ;; esac
     finding "$f" "$rating" "$title" "${f#command: }" "$why" "$how" "$(printf '%s\n' "$steps" | grep .)"
-  done
+  done <"$WORK/suspects"
 }

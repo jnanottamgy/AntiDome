@@ -152,7 +152,7 @@ do_fix() {
   # Prove it: look again at every part of this item.
   while IFS= read -r s; do still_there "$s" && bad=$((bad + 1)); done <<<"$steps"
   if [ $bad -gt 0 ]; then echo "NOT FIXED COMPLETELY: item $n. $bad part(s) are still there. Tell the user, and don't call this clean."; return; fi
-  for f in findings others signs links; do K=$id awk -F'\t' '$1 != ENVIRON["K"]' "$STATE/$f" >"$WORK/f"; cat "$WORK/f" >"$STATE/$f"; done
+  for f in findings others signs links judged; do K=$id awk -F'\t' '$1 != ENVIRON["K"]' "$STATE/$f" >"$WORK/f"; cat "$WORK/f" >"$STATE/$f"; done
   echo "FIXED and checked: item $n, $title."
 }
 

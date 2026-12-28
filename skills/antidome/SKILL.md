@@ -44,7 +44,7 @@ A Mac may ask the user whether this app can open folders such as Downloads. Tell
 | `fix 3 --leave` | The user wants to keep it. Never raised again |
 | `undo 3` | Puts it back |
 
-Every report ends with a line that starts with NEXT. Follow it. Only `fix` and `undo` change anything. Every command takes several numbers or paths at once. That is faster, and the user is asked for admin rights only once.
+Every report ends with a line that starts with NEXT. Follow it. Only `fix` and `undo` change anything. Every command takes several numbers or paths at once, also `20-40`. That is faster, and the user is asked for admin rights only once.
 
 Give each command up to 3 minutes. Add `--fresh` to start over. On Windows, `scan --admin` asks the user for admin rights and sees more.
 

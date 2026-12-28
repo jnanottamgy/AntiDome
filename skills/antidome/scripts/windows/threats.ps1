@@ -695,7 +695,10 @@ function Step-Closer {
             'squat' { $path, $n, $real = $path -split '\|'; Add-Finding "squat:$path" 'Suspicious' 'A developer package with a misspelled famous name' "$n, almost like $real" @('a well-known trick to get malware onto the PCs of people who mistype') "ask the user if they meant $real. If so: uninstall $n, then change passwords and keys used on this PC from another device" @() @{ folder = $path } }
             'discord' { $t = [IO.File]::ReadAllText($path); if ($t -notmatch '^\s*(module\.exports\s*=\s*require\([''"]\./core\.asar[''"]\);?)?\s*$') { Add-Finding "discord:$path" $(if ($t -match 'https?://|eval|child_process') { 'Danger' } else { 'Suspicious' }) 'Discord was changed so that it loads foreign code' $path @('this file normally has one line. Thieves add their own to steal the account, and some fan-made add-ons change it too') 'ask the user if they installed a Discord add-on. If not: reinstall Discord, then change its password from another device, which also signs out the thief' } }
             'loot' { $loot += $path }
-            'note' { if ((Leaf $path) -match "(?i)$RansomNote") { Add-Finding "ransom:$path" 'Suspicious' 'A note that looks like a ransom demand' $path @('such notes appear when malware has locked files for money') 'ask the user if their own files still open. If not, read references/infected.md before anything else' } elseif ((Leaf $path) -match '(?i)passw|login|recovery|seed|wallet') { $State.checked.lists = @($State.checked.lists | Where-Object { $_ -and $_ -ne $path }) + $path; Add-Finding 'password-file' 'Weak spot' 'Passwords seem to be kept in an ordinary file' (($State.checked.lists | Select-Object -First 4) -join ', ') @('it is the first thing malware looks for') 'move them into a password manager, then delete the file. Do not open it here' } }
+            'note' { if ((Leaf $path) -match "(?i)$RansomNote") {   # malware leaves the same note in every folder, so the same name counts as one
+                    $r = $State.ransom[(Leaf $path)]; if (-not $r) { $r = @{ n = 0; first = $path }; $State.ransom[(Leaf $path)] = $r }; $r.n++
+                    if ($r.n -ge 3) { Add-Finding "ransom:$(Leaf $path)" 'Danger' "The same ransom note in $($r.n) folders" $r.first @('malware that locks files for money leaves its note in every folder') 'read references/infected.md before anything else. Do not restart this PC' }
+                    else { Add-Finding "ransom:$(Leaf $path)" 'Suspicious' 'A note that looks like a ransom demand' $r.first @('such notes appear when malware has locked files for money') 'ask the user if their own files still open. If not, read references/infected.md before anything else' } } elseif ((Leaf $path) -match '(?i)passw|login|recovery|seed|wallet') { $State.checked.lists = @($State.checked.lists | Where-Object { $_ -and $_ -ne $path }) + $path; Add-Finding 'password-file' 'Weak spot' 'Passwords seem to be kept in an ordinary file' (($State.checked.lists | Select-Object -First 4) -join ', ') @('it is the first thing malware looks for') 'move them into a password manager, then delete the file. Do not open it here' } }
             'npm' { Test-Package $path }
             'pth' {
                 foreach ($l in @([IO.File]::ReadAllLines($path) | Where-Object { $_ -match '^import\s' })) {
@@ -772,11 +775,12 @@ function Test-WithAntivirus([string]$Path) {
     if ($LASTEXITCODE -eq 2) { $n = $out | Where-Object { "$_" -match '^\s*Threat\s*:\s*(.+)$' } | Select-Object -First 1; if ("$n" -match ':\s*(.+)$' ) { $Matches[1].Trim() } else { 'a threat' } } elseif ($LASTEXITCODE -eq 0) { '' } else { $null }
 }
 
-function Invoke-Judge {
-    $todo = @($State.suspects.Keys | Where-Object { -not $State.suspects[$_].judged })
-    if (-not $todo) { return }
-    Update-Signatures @($todo | Where-Object { $_ -notlike 'command: *' })
-    foreach ($key in $todo) { $State.suspects[$key].judged = $true; try { Invoke-JudgeOne $key } catch { Add-Gap "One odd item: $(Quote ($key -replace '^command: ', '') 80)" "AntiDome could not judge it: $(Format-Text $_.Exception.Message 80)" } }
+function Invoke-Judge {   # answers $false if there was no time for all of them
+    $todo = @($State.suspects.Keys | Where-Object { -not $State.suspects[$_].judged } | Sort-Object { -not @($State.suspects[$_].links).Count })   # first those that run or start by themselves
+    for ($i = 0; $i -lt $todo.Count; $i++) {
+        if ($i % 40 -eq 0) { if ((Left) -lt -15) { return $false }; Update-Signatures @($todo[$i..[Math]::Min($i + 39, $todo.Count - 1)] | Where-Object { $_ -notlike 'command: *' }) }
+        $key = $todo[$i]; $State.suspects[$key].judged = $true; try { [void](Invoke-JudgeOne $key) } catch { Add-Gap "One odd item: $(Quote ($key -replace '^command: ', '') 80)" "AntiDome could not judge it: $(Format-Text $_.Exception.Message 80)" } }
+    $true
 }
 function Invoke-JudgeOne([string]$key) {
     $it = $State.suspects[$key]; $signs = @($it.signs); $isFile = $key -notlike 'command: *'; $more = @{}

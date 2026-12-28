@@ -1,7 +1,7 @@
 # The full test, on a throwaway Windows machine:
 #   1. a clean machine raises no Danger            4. every fake is found
 #   2. fakes go in                                 5. fix works, undo puts everything back exactly
-#   3. scanning changes nothing                    6. fakes come out
+#   3. scanning changes nothing                    6. hundreds of bad files at once are no problem
 # powershell -File tests\windows\run.ps1 [-Standard] [-Quick]
 #   -Standard: only what works without admin rights     -Quick: stop after the first look, skip the rest of the drives
 # The last line says ALL GOOD, here and in %TEMP%\antidome-test.txt. Anything else, or nothing, is a failure.
@@ -132,7 +132,22 @@ Set-Content "$Lab\passwords.txt" 'x'; if (((Dome read "`"$Lab\passwords.txt`"") 
 if (((Dome plan "$env:USERPROFILE\Documents") -join ' ') -notmatch 'never moves') { Fail 'AntiDome offers to move a whole personal folder' }
 if (((Dome fix "$env:SystemRoot\System32\notepad.exe" '--yes') -join ' ') -match 'FIXED and checked' -or -not (Test-Path "$env:SystemRoot\System32\notepad.exe")) { Fail 'AntiDome moved a part of Windows' }
 
-"`n== 6. cleaning up"
+"`n== 6. a flood"   # hundreds of bad files at once, as worms and ransomware leave them. In short runs, so that time runs out in the middle
+$flood = 300; foreach ($i in 1..$flood) { [void][IO.Directory]::CreateDirectory("$Dl\flood\$i"); [IO.File]::WriteAllText("$Dl\flood\$i\HOW_TO_DECRYPT.txt", 'pay'); [IO.File]::WriteAllText("$Dl\flood\invoice$i.pdf.exe", 'x') }
+$before = Snapshot; $noise = @(); $clock.Restart(); $n = 0
+do { $n++; $report = @(Dome scan $(if ($n -eq 1) { '--fresh' }) '--seconds' '15'); if (-not ($report -match '^ANTIDOME')) { Fail "a flood of bad files ended scan $n without a report: $($report | Select-Object -First 1)" } } while ($n -lt 40 -and "$report" -notmatch 'FIRST LOOK DONE|FINISHED\.')
+$hits = @((State).findings.PSObject.Properties | Where-Object { $_.Name -match '\\flood\\invoice\d+\.pdf\.exe$' } | ForEach-Object { [int]$_.Value.n } | Sort-Object); $size = (($report -join "`n").Length / 4) -as [int]
+"  first look after $n runs and $([int]$clock.Elapsed.TotalSeconds) seconds, $($hits.Count) of $flood found. Report: $size tokens"; $report -match '^and \d+ more: ' | ForEach-Object { "  | $_" }
+if ($hits.Count -ne $flood) { Fail 'not every file of a flood was found' }; if ($size -gt 2500) { Fail 'the report of a flood is longer than 2,500 tokens' }
+if ((State).findings.'ransom:HOW_TO_DECRYPT.txt'.title -notlike "*in $flood folders") { Fail 'ransom notes in every folder are not one item' }
+$range = if ($hits.Count -and $hits[-1] - $hits[0] -eq $hits.Count - 1) { "$($hits[0])-$($hits[-1])" } else { $hits -join ',' }; $clock.Restart()
+foreach ($w in 'fix', 'undo') {
+    $n = 0; do { $n++; $o = @(Dome $w $range $(if ($w -eq 'fix') { '--yes' })) } while ($n -lt 12 -and "$o" -match 'Out of time'); "  $w $($range.Substring(0, [Math]::Min(30, $range.Length))): $n runs, $([int]$clock.Elapsed.TotalSeconds) seconds, $($o | Select-Object -Last 1)"
+    if ($w -eq 'fix' -and @(Get-ChildItem "$Dl\flood" -Filter 'invoice*').Count) { Fail 'some files of a flood are still there after the fix'; $o | Select-Object -First 8 | ForEach-Object { "     $_" } }
+}
+Compare-Snapshots $before (Snapshot) 'fixing and undoing a flood'; Drop "$Dl\flood"; $noise | Select-Object -Unique | Select-Object -First 20 | ForEach-Object { "  . $_" }
+
+"`n== 7. cleaning up"
 foreach ($f in $Fakes) { try { & $f.take } catch { "  could not remove: $($f.name): $($_.Exception.Message)" } }
 Drop $Pd; Drop $Lab; Drop $env:ANTIDOME_HOME
 $end = if ($problems.Count) { "$($problems.Count) PROBLEM(S)" } else { 'ALL GOOD' }

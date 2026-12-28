@@ -42,6 +42,13 @@ if ($env:OS -eq 'Windows_NT') {   # Every command must come from a helper module
     Set-Content $check "`$PSModuleAutoLoadingPreference = 'None'", "function Use $(@(Get-Command Use)[0].ScriptBlock.Ast.Body.Extent.Text -replace '^\{', '{ param([string[]]$Modules)')", "Use $uses", "'$($names -join ',')' -split ',' | Where-Object { '$($own -join ',')' -split ',' -notcontains `$_ -and -not (Get-Command `$_ -ErrorAction SilentlyContinue) }"
     Check 'every command comes from a module loaded by its full path' ((& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $check) -join ',') $(if ($PSVersionTable.PSVersion.Major -ge 6) { 'Checkpoint-Computer' } else { '' })
 }
+# ---- hundreds of items at once
+foreach ($t in @('3', '3'), @('[3]', '3'), @('#3', '3'), @('3,5', '3 5'), @('20-23', '20 21 22 23'), @('[7]-[9]', '7 8 9'), @('1,4-6', '1 4 5 6'), @('9-7', '')) { Check "number $($t[0])" (@(Get-Numbers $t[0]) -join ' ') $t[1] }
+foreach ($t in @(@(1, 2, 3, 7), '1-3 7'), @(@(5), '5'), @(@(9, 3, 4), '3-4 9'), @(@(), '')) { Check "range $($t[1])" (Get-Ranges $t[0]) $t[1] }
+$old = $State; $State = @{ suspects = @{ quiet = @{ judged = $false; links = @() }; runs = @{ judged = $false; links = @(1) } } }; $script:turn = ''
+Check 'judging says when time is up' (& { function Left { -20 }; Invoke-Judge }) $false
+Check 'judging says when all are done' (& { function Left { 50 }; function Update-Signatures { }; function Invoke-JudgeOne($k) { $script:turn += "$k " }; Invoke-Judge }) $true
+Check 'what runs is judged first' $turn 'runs quiet '; Check 'nobody is forgotten' (@($State.suspects.Values | Where-Object { -not $_.judged }).Count) 0; $State = $old
 # ---- what may never be moved
 $folders = [Environment]::GetFolderPath('MyDocuments'); if ($folders) { Check 'Documents stays' (Test-MainFolder $folders) $true }
 foreach ($f in "$me\Downloads", $me, 'C:\', 'C:\Windows\System32') { Check "stays: $f" (Test-MainFolder $f) $true }; Check 'a folder inside Downloads may go' (Test-MainFolder "$me\Downloads\crack") $false
