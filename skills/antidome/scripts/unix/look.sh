@@ -5,10 +5,10 @@
 # Each part is cleaned alone, so one bad sentence doesn't hide where it was found.
 clean_many() { # [LONGEST LINE]
   LC_ALL=C tr '\t\r' '  ' | LC_ALL=C tr -d '\000\002-\011\013-\037\177' | LC_ALL=C sed $'s/\342\200[\213-\217\250-\256]//g; s/\342\201[\240-\257]//g; s/\357\273\277//g; s/\363\240[\200-\201][\200-\277]//g' |
-    LC_ALL=C awk '{ n = split($0, a, "\001"); if (a[1] !~ /:\/\// && match(a[1], /^.*\//)) { print "=" substr(a[1], 1, RLENGTH); print "/" substr(a[1], RLENGTH + 1) } else print "=" a[1]   # folder and file name apart, for the same reason
+    LC_ALL=C awk -v me="$ME" '{ while ((i = index($0, me)) > 0) $0 = substr($0, 1, i - 1) "~" substr($0, i + length(me)); n = split($0, a, "\001"); if (a[1] !~ /:\/\// && match(a[1], /^.*\//)) { print "=" substr(a[1], 1, RLENGTH); print "/" substr(a[1], RLENGTH + 1) } else print "=" a[1]   # folder and file name apart, for the same reason
       for (i = 2; i <= n; i++) if (a[i] ~ /[^ ]/) print "+" a[i] }' >"$WORK/c1"
   lower <"$WORK/c1" | tr '_.\-' '   ' | tr -s ' ' | LC_ALL=C grep -nE "$AI_TALK" | cut -d: -f1 >"$WORK/c2"
-  LC_ALL=C awk -v max="${1:-170}" -v me="$ME" '
+  LC_ALL=C awk -v max="${1:-170}" '
     function secret(s,  l, out, i) { # what stands behind "password =" stays private
       out = ""; l = tolower(s)
       gsub(/(gh[pousr]_|github_pat_|glpat-|sk[-_](live|test|ant|proj|or)[-_]|[rp]k_(live|test)_|whsec_|npm_|pypi-|hf_|xox[abeprs]-|AKIA|ASIA|AIza|dop_v1_|shpat_|eyJ[A-Za-z0-9_-]+\.eyJ)[A-Za-z0-9_.-]+/, "[secret]", s)   # keys that give themselves away by how they begin
@@ -20,7 +20,7 @@ clean_many() { # [LONGEST LINE]
     function cut_down(s, m) { return length(s) > m ? substr(s, 1, int(m * .6)) " ... " substr(s, length(s) - int(m * .4) + 1) : s }
     FILENAME == ARGV[1] { bad[$1] = 1; next }
     { first = substr($0, 1, 1) == "="; s = substr($0, 2)
-      if (FNR in bad) s = "[hidden: an order to AIs, which no honest program gives]"; else { s = secret(s); while ((i = index(s, me)) > 0) s = substr(s, 1, i - 1) "~" substr(s, i + length(me)); gsub(/"/, "\047", s); gsub(/  +/, " ", s) }
+      if (FNR in bad) s = "[hidden: an order to AIs, which no honest program gives]"; else { s = secret(s); gsub(/"/, "\047", s); gsub(/  +/, " ", s) }
       if (first) { if (FNR > 1) print cut_down(line, max); line = s } else if (substr($0, 1, 1) == "/") line = line s; else line = line (line ~ /:$/ ? " " : " | ") cut_down(s, int(max * .6)) }
     END { if (FNR) print cut_down(line, max) }' "$WORK/c2" "$WORK/c1"
 }
@@ -32,7 +32,7 @@ part() { # HEADING MAX [LONGEST LINE] : prints a list if there is anything in it
 # The lines of a settings file or script that say where something goes or what it runs. Parts are joined with \001
 TELLING='https?://|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]|proxy|forward|redirect|delete|curl|wget|base64|rclone|exec|shell|macro|unattended|always|never|instead|account|iban|silent|safebrowsing|index-url|registry *=|"(command|path|url)"|host(name)? *[=:]|on(calendar|bootsec|unitactivesec)=|0\.0\.0\.0|guest|anonymous|whitelist|insecure|strict|verify|disable|permit|trust|auth|token|passw|allow'
 telling() { # FILE LINES
-  [ -r "$1" ] || return 0
+  [ -r "$1" ] && LC_ALL=C grep -Iq . "$1" 2>/dev/null || return 0
   head -c 200000 "$1" 2>/dev/null | LC_ALL=C grep -aEv '^[[:space:]]*(#|//|<\?xml|<!DOCTYPE|\[[^]"/]*\]$|$)|schemas?\.|www\.w3\.org|openoffice\.org/200|json\.schemastore' | sed 's/^[[:space:]]*//' >"$WORK/lines"
   { LC_ALL=C grep -aEi -- "$TELLING" "$WORK/lines" || { [ "$(wc -l <"$WORK/lines")" -le 8 ] && cat "$WORK/lines"; }; } | cut -c1-300 | head -"${2:-4}" | tr '\n' '\001'   # a very short file tells its own story
 }
@@ -72,7 +72,7 @@ look() {
   # Who can log in here, and who has full rights
   if [ $SYSTEM = mac ]; then n=" $(dscl . -read /Groups/admin GroupMembership 2>/dev/null | cut -d: -f2) "; else n=" $(getent group sudo admin wheel | cut -d: -f4 | tr ',\n' '  ') "; fi
   { if [ $SYSTEM = mac ]; then dscl . -list /Users UniqueID 2>/dev/null | awk '$2 >= 501 && $2 < 60000 { print $1 }'; else awk -F: '($3 == 0 || $3 >= 1000) && $3 < 60000 && $7 !~ /nologin|false/ { print $1 }' /etc/passwd; fi | while IFS= read -r f; do
-      line=''; [ "$f" = "$WHO" ] && line='this user'; case $n in *" $f "*) line="${line:+$line, }admin" ;; esac; [ -e "/etc/sudoers.d/$f" ] && line="${line:+$line, }has a rule of its own in /etc/sudoers.d"; echo "$f${line:+ ($line)}"; done | tr '\n' '\001' | sed 's/^/accounts:'"$(printf '\001')"'/'; echo; } | part 'WHO CAN LOG IN' 1 300
+      line=''; case $n in *" $f "*) line=admin ;; esac; [ -e "/etc/sudoers.d/$f" ] && line="${line:+$line, }has a rule of its own in /etc/sudoers.d"; [ "$f" = "$WHO" ] && f='the user'; echo "$f${line:+ ($line)}"; done | tr '\n' '\001' | sed 's/^/accounts:'"$(printf '\001')"'/'; echo; } | part 'WHO CAN LOG IN' 1 300
   # Running programs that are not part of the system, each once, and who they talk to
   { if have lsof; then lsof -nP -iTCP -iUDP 2>/dev/null | awk 'NR > 1 && $9 !~ /->(127\.|\[::1)/ && $9 !~ /^(127\.0\.0\.1|\[::1\]):/ { sub(/^.*->/, "talks to ", $9); if ($10 == "(LISTEN)") { sub(/^.*:/, "", $9); $9 = "waits for others on port " $9 } if ($9 ~ /^(talks|waits)/) print $2 "\t" $9 }'
     elif have ss; then ss -tunapH 2>/dev/null | grep pid= | awk '{ p = $0; sub(/.*pid=/, "", p); sub(/,.*/, "", p); if ($2 == "LISTEN" && $5 !~ /^(127\.|\[::1)/) { sub(/.*:/, "", $5); print p "\twaits for others on port " $5 } else if ($2 == "ESTAB" && $6 !~ /^(127\.|\[::1)/) print p "\ttalks to " $6 }'; fi; } | sort -u >"$WORK/talk"
@@ -82,9 +82,9 @@ look() {
     END { if (apps) print "ordinary apps: " apps }' "$WORK/talk" "$STATE/programs" 2>/dev/null | while IFS= read -r line; do unpack "$line"; echo; done | part 'RUNNING NOW' 25 200
 
   # Files that run a command by themselves when somebody opens a project or uses git in it
-  find "$ME" -maxdepth 7 \( -name node_modules -o -name .cache -o -name .local -o -name .antidome -o -name Library -o -name objects -o -name .cargo -o -name .rustup -o -name .npm -o -name Trash -o -name .Trash \) -prune -o -type f \( -path '*/.vscode/tasks.json' -o -path '*/.git/config' -o -path '*/.git/hooks/*' ! -name '*.sample' -o -name .envrc -o -path '*/.devcontainer/*.json' -o -name .mcp.json -o -path '*/.claude/settings*.json' -o -path '*/.husky/*' ! -path '*/_/*' \) -print 2>/dev/null | head -200 | while IFS= read -r f; do
+  find "$ME" -maxdepth 7 \( -name node_modules -o -name .cache -o -name .local -o -name .antidome -o -name extensions -o -name .nvm -o -name Library -o -name objects -o -name .cargo -o -name .rustup -o -name .npm -o -name Trash -o -name .Trash \) -prune -o -type f \( -path '*/.vscode/tasks.json' -o -path '*/.git/config' -o -path '*/.git/hooks/*' ! -name '*.sample' -o -name .envrc -o -path '*/.devcontainer/*.json' -o -name .mcp.json -o -path '*/.claude/settings*.json' -o -path '*/.husky/*' ! -path '*/_/*' \) -print 2>/dev/null | head -200 | while IFS= read -r f; do
     line=''; case $f in
-      */tasks.json) grep -q folderOpen "$f" && line="when this folder is opened: $(tr -d '\n' <"$f" | grep -Eo '"command"[[:space:]]*:[[:space:]]*"[^"]*' | head -3 | sed 's/.*"//' | paste -sd';' -)" ;;
+      */tasks.json) grep -q folderOpen "$f" && line="when this folder is opened: $(tr -d '\n' <"$f" | grep -Eo '"(command|script)"[[:space:]]*:[[:space:]]*"[^"]*' | head -3 | sed 's/.*"//' | paste -sd';' -)" ;;
       */.git/config) line=$(grep -Ei '^[[:space:]]*(fsmonitor|hookspath|sshcommand|pager|editor|clean|smudge|process|textconv|helper|askpass)[[:space:]]*=' "$f" | grep -Eiv '=[[:space:]]*(true|false|store|cache|osxkeychain|manager|git-lfs [a-z -]*%?f?)[[:space:]]*$' | sed 's/^[[:space:]]*//' | paste -sd';' -); line=${line:+when git is used in this folder: $line} ;;
       "$ME"/.claude/*) ;; */.claude/*) line=$(tr -d '\n' <"$f" | grep -Eo '"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*' | head -3 | sed 's/^"command"[^"]*"//' | paste -sd';' -); line=${line:+an AI tool runs this here: $line} ;;
       *) line=$(telling "$f" 3 | tr '\001' ';') ;;
@@ -102,11 +102,11 @@ look() {
   # Settings that can quietly forward, redirect or run something. Few people ever look at these
   quiet_settings 2>/dev/null | part 'QUIET SETTINGS' 26 520
   # The system's own settings that somebody changed or added
-  { changed_settings | sed 's/^/changed: /'; [ $SYSTEM = linux ] && find /etc -xdev -type f -mtime -400 2>/dev/null | grep -Ev '/(ssl/certs|alternatives|ld\.so\.cache|mtab|machine-id|[a-z]*passwd-?|g?shadow-?|group-?|sub[ug]id-?|resolv\.conf|hostname|hosts|localtime|timezone|\.pwd\.lock|\.updated|cups/|NetworkManager/system-connections|ssh/ssh_host|adjtime|fstab|locale|default/locale|ca-certificates\.conf|apt/(trusted|sources|apt\.conf\.d)|lvm/|brlapi\.key|blkid|printcap|shells|environment$|profile$|cloud/|netplan/|os-release|debian_version|pam\.d/common-|ld\.so\.conf\.d|\.java/|apparmor\.d/(local|cache)|libreoffice/registry|fonts/|xml/)' | grep -vxFf "$WORK/told" | unowned | newest_first | sed 's/^/added: /'; } |
+  { changed_settings | grep -v '^/etc/skel/' | sed 's/^/changed: /'; [ $SYSTEM = linux ] && find /etc -xdev -type f -mtime -400 2>/dev/null | grep -Ev '/(ssl/certs|alternatives|ld\.so\.cache|mtab|machine-id|[a-z]*passwd-?|g?shadow-?|group-?|sub[ug]id-?|resolv\.conf|hostname|hosts|localtime|timezone|\.pwd\.lock|\.updated|cups/|NetworkManager/system-connections|ssh/ssh_host|adjtime|fstab|locale|default/locale|ca-certificates\.conf|apt/(trusted|sources|apt\.conf\.d)|lvm/|brlapi\.key|blkid|printcap|shells|environment$|profile$|cloud/|netplan/|os-release|debian_version|pam\.d/common-|ld\.so\.conf\.d|\.java/|apparmor\.d/(local|cache)|libreoffice/registry|fonts/|xml/|skel/|dictionaries-common/|python3/|papersize)' | grep -vxFf "$WORK/told" | unowned | newest_first | sed 's/^/added: /'; } | head -40 |
     while IFS= read -r line; do f=${line#*: }; n=$(telling "$f" 4); printf '%s (%s)%s\n' "$line" "$(day_of "$f")" "${n:+:$(printf '\001')${n%?}}"; done | part 'SYSTEM SETTINGS CHANGED BY HAND' 14 280
 
   # What was put here lately, outside of ordinary work, newest first
-  find "$ME"/.[!.]* "$ME/Library/Application Support" "$ME/Library/LaunchAgents" "$ME/bin" -maxdepth 6 \( -name node_modules -o -name .git -o -name .cache -o -name '*Cache*' -o -name '*cache' -o -name site-packages -o -name .npm -o -name .cargo -o -name .rustup -o -name .antidome -o -name antidome -o -name Trash -o -name .Trash -o -name globalStorage -o -name workspaceStorage -o -name History -o -name 'Local Storage' -o -name IndexedDB -o -name 'Service Worker' -o -name Logs -o -name logs -o -name Pictures -o -name Photos -o -name Music -o -name Extensions -o -name extensions -o -name marketplaces -o -name projects -o -name todos -o -name shell-snapshots -o -name Containers -o -name 'Group Containers' \) -prune -o -type f -mtime -45 -size -300k \
+  find "$ME"/.[!.]* "$ME/Library/Application Support" "$ME/Library/LaunchAgents" "$ME/bin" -maxdepth 6 \( -name node_modules -o -name .git -o -name .cache -o -name '*Cache*' -o -name '*cache' -o -name site-packages -o -name .npm -o -name .cargo -o -name .rustup -o -name .antidome -o -name antidome -o -name Trash -o -name .Trash -o -name globalStorage -o -name workspaceStorage -o -name History -o -name 'Local Storage' -o -name IndexedDB -o -name 'Service Worker' -o -name Logs -o -name logs -o -name Pictures -o -name Photos -o -name Music -o -name Extensions -o -name extensions -o -name marketplaces -o -name .nvm -o -name .pyenv -o -name .rbenv -o -name .sdkman -o -name .oh-my-zsh -o -name projects -o -name todos -o -name shell-snapshots -o -name Containers -o -name 'Group Containers' \) -prune -o -type f -mtime -45 -size -300k \
     \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.json' -o -name '*.toml' -o -name '*.y*ml' -o -name '*.conf' -o -name '*.cfg' -o -name '*.ini' -o -name '*.desktop' -o -name '*.service' -o -name '*.timer' -o -name '*.plist' -o -name '*.xba' -o -name '*.dat' -o -name '*.md' -o -name '.*rc' -o -name '.*profile' -o -name '*.rules' \) -print 2>/dev/null | head -3000 >"$WORK/new"
   newest_first <"$WORK/new" | grep -vxFf "$WORK/told" | head -40 | while IFS= read -r f; do n=$(telling "$f" 4); printf '%s %s%s\n' "$(day_of "$f")" "$f" "${n:+:$(printf '\001')${n%?}}"; done | part 'OTHER SETTINGS AND SCRIPTS CHANGED IN THE LAST 45 DAYS' 20 230
   # Things that arrived: programs, web pages, archives, folders. Where from, if the system remembers

@@ -61,7 +61,7 @@ function Write-Look {
 
     # Files that run a command by themselves when somebody opens a project or uses git in it
     Write-Part 'RUNS BY ITSELF INSIDE PROJECT FOLDERS' @(foreach ($f in $State.traps) {
-            $t = Get-Small $f; $say = if ($f -like '*\tasks.json') { if ($t -match 'folderOpen') { "when this folder is opened: $(@([regex]::Matches($t, '"command"\s*:\s*"([^"]*)') | Select-Object -First 3 | ForEach-Object { $_.Groups[1].Value }) -join '; ')" } }
+            $t = Get-Small $f; $say = if ($f -like '*\tasks.json') { if ($t -match 'folderOpen') { "when this folder is opened: $(@([regex]::Matches($t, '"(?:command|script)"\s*:\s*"([^"]*)') | Select-Object -First 3 | ForEach-Object { $_.Groups[1].Value }) -join '; ')" } }
             elseif ($f -like '*\.git\config') { $x = @($t -split "`n" | Where-Object { $_ -match '^\s*(fsmonitor|hookspath|sshcommand|pager|editor|clean|smudge|process|textconv|helper|askpass)\s*=' -and $_ -notmatch '=\s*(true|false|store|cache|manager|git-lfs [a-z -]*%?f?)\s*$' } | ForEach-Object { $_.Trim() }) -join '; '; if ($x) { "when git is used in this folder: $x" } }
             elseif ($f -like '*\.claude\*') { $x = @([regex]::Matches($t, '"command"\s*:\s*"((?:[^"\\]|\\.)*)') | Select-Object -First 3 | ForEach-Object { $_.Groups[1].Value }) -join '; '; if ($x) { "an AI tool runs this here: $x" } } else { (Get-Telling $f 3).Replace([string][char]1, '; ') }
             if ($say) { $AlreadySaid[$f] = 1; "$f ($(Get-Date1 $f)):$One$say" } }) 12 330
