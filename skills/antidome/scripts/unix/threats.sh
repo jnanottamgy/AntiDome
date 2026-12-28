@@ -484,7 +484,8 @@ find_ai_tools() {
 # Looks at names, places and rights only. Prints: files counted, then the paths worth a second look.
 SKIP=(-path /proc -o -path /sys -o -path /dev -o -path /run -o -path /System -o -path /private/var/db -o -path /private/var/folders -o -path /Volumes -o -path /snap -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/lib/containers -o -path '*/.local/share/containers' -o -path /var/lib/flatpak -o -path /nix/store -o "${PRIVATE[@]}")
 # File names worth noticing: ransom notes and lists of passwords
-RANSOM_NOTE='^[!_ .-]*(how[ _-]?to[ _-]?(decrypt|recover|restore|get)|decrypt[ _-]?(instructions?|files?|info|me)|recover(y)?[ _-]?(your[ _-]?|my[ _-]?)?(files?|data|instructions?)|restore[ _-]?(your[ _-]?|my[ _-]?)?files|your[ _-]?files[ _-]?(are|have)|read[ _-]?me[ _-]?(for[ _-]?|to[ _-]?)?(decrypt|unlock|recover|restore|now)).*[.](txt|html?|rtf|bmp|png)$'
+RANSOM_NOTE='^[!_#+ .-]*(how[ _-]?to[ _-]?(decrypt|(back|recover|restore|unlock|get)[ _-]?(back[ _-]?)?(all[ _-]?|your[ _-]?|my[ _-]?|the[ _-]?|encrypted[ _-]?)*(files?|data))|decrypt[ _-]?(instructions?|files?|info|me)|recover(y)?[ _-]?(your[ _-]?|my[ _-]?)?(files?|data|instructions?)|restore[ _-]?(your[ _-]?|my[ _-]?)?files|(all[ _-]?)?(your[ _-]?)?files[ _-]?(are[ _-]?|have[ _-]?been[ _-]?)?(encrypted|locked)|read[ _-]?me[ _-]?(for[ _-]?|to[ _-]?)?(decrypt|unlock|recover|restore|now)).*[.](txt|html?|hta|rtf|bmp|png)$'
+KEEPS_PASSWORDS='^((all|my|our|the|old|new|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari|browser)[ _-]?)*((passwords|logins|passwd|wallets|seed[ _-]?phrases?|recovery[ _-]?(codes?|phrases?|keys?))([ _(-].*)?|(password|login|wallet)([ _(-]*(list|backup|copy|new|old|files?|sheet|book|details?|info|data|export|wifi|work|home|private|personal|bank|e?-?mail|accounts?|[0-9]+)[)]?)*)[.](txt|csv|log|docx?|xlsx?|rtf|odt|ods)$'   # not "password reset" or "login page"
 PASSWORD_LIST='^((all|my|browser|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari)[ _-]?)*(passwords?|passwd|passes|cookies?|autofills?|(credit)?[ _-]?cards?|wallets?|seed[ _-]?phrases?|recovery[ _-]?(codes?|phrase)|discord[ _-]?tokens?|tokens?|logins?|user[ _-]?information|system[ _-]?info)([ _(-].*)?[.](txt|csv|log|docx?|xlsx?|rtf|odt|ods)$'
 look_in() { # FOLDER [flat: only the files right in it]
   # shellcheck disable=SC2086
@@ -560,7 +561,7 @@ telling_names() {
   [ -s "$WORK/notes" ] || return 0
   sed 's#.*/##' "$WORK/notes" | lower >"$WORK/names"
   for kind in ransom lists; do
-    LC_ALL=C grep -nE "$([ $kind = ransom ] && echo "$RANSOM_NOTE" || echo 'passw|login|recovery|seed|wallet')" "$WORK/names" | cut -d: -f1 >"$WORK/hits"; [ -s "$WORK/hits" ] || continue
+    if [ $kind = ransom ]; then LC_ALL=C grep -nE "$RANSOM_NOTE" "$WORK/names"; else LC_ALL=C grep -nE "$KEEPS_PASSWORDS" "$WORK/names"; fi | cut -d: -f1 >"$WORK/hits"; [ -s "$WORK/hits" ] || continue
     awk 'FILENAME == ARGV[1] { hit[$1] = 1; next } FNR in hit' "$WORK/hits" "$WORK/notes" >>"$STATE/$kind"; sort -u "$STATE/$kind" >"$WORK/hits"; cat "$WORK/hits" >"$STATE/$kind"
     if [ $kind = lists ]; then finding password-file 'Weak spot' 'Passwords seem to be kept in an ordinary file' "$(joined 4 <"$STATE/lists")" 'it is the first thing malware looks for' 'move them into a password manager, then delete the file. Do not open it here' ''; continue; fi
     awk '{ n = $0; sub(/.*\//, "", n); if (!c[n]++) first[n] = $0 } END { for (n in c) print c[n] "\t" n "\t" first[n] }' "$STATE/ransom" | while IFS=$T read -r m d f; do   # malware leaves the same note everywhere, so the same name counts as one

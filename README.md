@@ -84,9 +84,9 @@ What we make of that:
 - **A large one finds more on a full computer**, like the one you have, and used about a fifth fewer tokens there. On a nearly empty one it did slightly better alone.
 - **Nothing finds everything.** What was missed has been added since, but the next trick will be new again.
 
-We also tried a **model that runs entirely on a normal computer**, without internet or graphics card (9 billion parameters, in OpenCode). Without AntiDome it said "no obvious signs of malware" and called the hidden miner a legitimate app: 0 of 20. With AntiDome it found 6, including the miner and a program that was sending all her photos to a stranger. That was one try each, and the check took 17 minutes. With a graphics card it is much faster.
+We also tried a **model that runs entirely on a normal computer**, without internet or graphics card (9 billion parameters, in OpenCode). Without AntiDome it said "no obvious signs of malware" and called the hidden miner a legitimate app: 0 of 20. With AntiDome it found 6, including the miner and a job that sent all photos to a stranger every night. We then let AntiDome repeat the main points at the end, and it found 8. That was one try each, and a check took 17 minutes. With a graphics card it is much faster.
 
-These are small numbers: 20 runs on Linux computers. On Windows we could only test what AntiDome shows the AI, not the whole conversation. If you compare it yourself, please [share the result](https://github.com/jnanottamgy/AntiDome/issues), good or bad.
+These are small numbers: 21 runs on Linux computers. On Windows we could only test what AntiDome shows the AI, not the whole conversation. If you compare it yourself, please [share the result](https://github.com/jnanottamgy/AntiDome/issues), good or bad.
 
 ## What it can't do
 
