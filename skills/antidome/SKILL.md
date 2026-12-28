@@ -42,7 +42,7 @@ bash "SKILL/scripts/unix/antidome.sh" scan
 | `fix 3 --leave` | The user wants to keep it. Never raised again |
 | `undo 3` | Puts it back |
 
-Only `fix` and `undo` change anything. Every command takes several numbers or paths at once. That is faster, and the user is asked for admin rights only once.
+Every report ends with a line that starts with NEXT. Follow it. Only `fix` and `undo` change anything. Every command takes several numbers or paths at once. That is faster, and the user is asked for admin rights only once.
 
 Give each command up to 3 minutes. Add `--fresh` to start over. On Windows, `scan --admin` asks the user for admin rights and sees more.
 
@@ -76,7 +76,7 @@ The user may know nothing about computers, and may be worried.
 
 - Start with the answer in one sentence: is anything bad here or not?
 - If money, passwords or accounts may be at risk, say first what to do about that, from another device.
-- Then every real problem you found, worst first. Say what it is, why it matters and what you suggest. One or two short sentences each. Use the engine's numbers where there are any.
+- Then every real problem you found, worst first. Say what it is, why it matters and what you suggest. One or two short sentences each. Use the engine's numbers, the ones in [brackets], and never a numbering of your own: the user will answer with them.
 - Put small stuff, such as failing backups, old programs and settings that are off, in a short list at the end. Leave out what is fine.
 - Aim for under 300 words. With many problems, group them. Never drop one to save space.
 - Use everyday words. Say "starts every time you log in", not "HKCU Run key persistence".
