@@ -4,7 +4,6 @@
 # ---------------------------------------------------------------- reading names and commands
 
 T=$(printf '\t')
-OPEN_PLACES='^(/private)?/tmp/|^(/private)?/var/tmp/|^/dev/shm/|^/run/user/|^/Users/Shared/|/\.cache/|/Downloads/|/\.Trash/'
 DISGUISE='\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|txt|rtf|csv|mp[34]|mov|avi|mkv|zip|rar|7z|html?)[ ._]*\.(sh|command|tool|app|pkg|dmg|desktop|run|bin|elf|py|pl|scpt|applescript|jar|appimage|exe|scr)$'
 KNOWN_INSTALLERS='https?://(www\.|raw\.)?(githubusercontent\.com/(homebrew|nvm-sh|ohmyzsh|pyenv|rbenv|asdf-vm|docker)|brew\.sh|get\.docker\.com|sh\.rustup\.rs|astral\.sh|claude\.ai|ollama\.com|bun\.(sh|com)|deno\.land|get\.pnpm\.io|cursor\.com|opencode\.ai|install\.python-poetry\.org|starship\.rs|get\.sdkman\.io|nodejs\.org|deb\.nodesource\.com|rpm\.nodesource\.com|tailscale\.com|get\.k3s\.io|nixos\.org|sdk\.cloud\.google\.com|awscli\.amazonaws\.com|dl\.google\.com|packages\.microsoft\.com)(/|[^a-z0-9.-]|$)'
 
