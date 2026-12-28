@@ -1,0 +1,70 @@
+name: win
+on: { push: { branches: ['probe/win9'] } }
+permissions: { contents: read }
+concurrency: { group: win9, cancel-in-progress: true }
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: server, os: windows-2025, sh: powershell, s: run.ps1 }
+          - { n: win11, os: windows-11-arm, sh: powershell, s: run.ps1 }
+          - { n: win11-user, os: windows-11-arm, sh: powershell, s: as-standard-user.ps1 }
+          - { n: server-ps7, os: windows-2025, sh: pwsh, s: run.ps1 }
+    name: ${{ matrix.n }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - shell: cmd
+        run: |
+          ${{ matrix.sh }} -NoProfile -ExecutionPolicy Bypass -File tests\windows\unit.ps1
+          ${{ matrix.sh }} -NoProfile -ExecutionPolicy Bypass -File tests\windows\${{ matrix.s }} -Quick
+          findstr /c:"ALL GOOD" "%TEMP%\antidome-test.txt"
+      - if: always()
+        shell: powershell
+        run: Get-MpThreatDetection | Select-Object -First 12 | ForEach-Object { "$($_.InitialDetectionTime) | $((Get-MpThreat -ThreatID $_.ThreatID -ErrorAction SilentlyContinue).ThreatName) | $($_.ProcessName) | $($_.Resources -join '; ')" }
+  guard:
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - shell: powershell
+        run: |
+          $s = Get-MpComputerStatus; "real-time $($s.RealTimeProtectionEnabled), behaviour $($s.BehaviorMonitorEnabled), tamper $($s.IsTamperProtected), scripts $($s.OnAccessProtectionEnabled)"
+          "ignored before: $((Get-MpPreference).ExclusionPath -join ', ')"; Remove-MpPreference -ExclusionPath 'C:\', 'D:\' -ErrorAction Continue; "ignored after: $((Get-MpPreference).ExclusionPath -join ', ')"
+          $to = "$env:USERPROFILE\.agents\skills\antidome"; Copy-Item skills\antidome $to -Recurse; "copied $((Get-ChildItem $to -Recurse -File).Count) files"
+          $mp = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" | Select-Object -Last 1).FullName; if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $mp -Scan -ScanType 3 -File $to -DisableRemediation; "defender on the skill folder: exit $LASTEXITCODE"
+          & $mp -Scan -ScanType 3 -File $pwd.Path -DisableRemediation; "defender on the whole repository: exit $LASTEXITCODE"
+          $env:ANTIDOME_DEBUG = '1'
+          1..2 | ForEach-Object { $t = Get-Date; & cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File $to\scripts\windows\antidome.ps1 scan 2>&1"; "== took $([int]((Get-Date) - $t).TotalSeconds) seconds, exit $LASTEXITCODE" }
+          Start-Sleep 20; "detections:"; Get-MpThreatDetection | ForEach-Object { "$($_.InitialDetectionTime) | $((Get-MpThreat -ThreatID $_.ThreatID -ErrorAction SilentlyContinue).ThreatName) | $($_.ProcessName) | $($_.Resources -join '; ')" }; exit 0
+  install:
+    strategy: { fail-fast: false, matrix: { sh: [powershell, pwsh] } }
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - shell: cmd
+        run: ${{ matrix.sh }} -NoProfile -ExecutionPolicy Bypass -File tests\install.ps1
+  blind:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: plant
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .blind\plant.ps1
+          Remove-Item .blind -Recurse -Force; Remove-Item .git -Recurse -Force -ErrorAction SilentlyContinue; exit 0
+      - name: scan
+        shell: powershell
+        run: |
+          $to = "$env:USERPROFILE\.agents\skills\antidome"; Copy-Item skills\antidome $to -Recurse; $env:ANTIDOME_DEBUG = '1'
+          foreach ($i in 1..12) { $t = Get-Date; $r = @(& cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File $to\scripts\windows\antidome.ps1 scan 2>$env:TEMP\err.txt"); "== call $i took $([int]((Get-Date) - $t).TotalSeconds) s: $($r | Where-Object { $_ -like 'Progress*' })"; if ($i -eq 1 -or $i -eq 2) { Get-Content $env:TEMP\err.txt }; if ("$r" -match 'FINISHED\.') { break } }
+          '===REPORT'; $r; '===ERRORS'; Get-Content $env:TEMP\err.txt; '===STATE'; $s = Get-Content "$env:USERPROFILE\.antidome\state.json" -Raw | ConvertFrom-Json
+          foreach ($f in $s.findings.PSObject.Properties) { "F|$($f.Value.n)|$($f.Value.rating)|$($f.Value.title)|$($f.Name)|$($f.Value.what)|$($f.Value.why -join '; ')|$(($f.Value.more | ConvertTo-Json -Depth 5 -Compress))" }
+          '===LOOK'; $env:ANTIDOME_DEBUG = ''; & cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File $to\scripts\windows\antidome.ps1 look 2>&1"
+          '===END'; exit 0
