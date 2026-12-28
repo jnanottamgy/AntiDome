@@ -1,0 +1,18 @@
+{
+  "name": "antidome",
+  "owner": { "name": "jnanottamgy", "url": "https://github.com/jnanottamgy" },
+  "metadata": { "description": "Turns your AI into a virus hunter and PC mechanic." },
+  "plugins": [
+    {
+      "name": "antidome",
+      "source": "./",
+      "description": "Checks your computer for threats, loopholes and faults, explains them in plain English, and fixes only what you approve.",
+      "version": "1.0.0",
+      "author": { "name": "jnanottamgy" },
+      "homepage": "https://github.com/jnanottamgy/AntiDome",
+      "license": "MIT",
+      "category": "security",
+      "keywords": ["antivirus", "malware", "security", "pc-health", "drivers"]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "antidome",
+  "version": "1.0.0",
+  "description": "Checks your computer for threats, loopholes and faults, explains them in plain English, and fixes only what you approve.",
+  "author": { "name": "jnanottamgy", "url": "https://github.com/jnanottamgy" },
+  "homepage": "https://github.com/jnanottamgy/AntiDome",
+  "repository": "https://github.com/jnanottamgy/AntiDome",
+  "license": "MIT",
+  "keywords": ["antivirus", "malware", "security", "pc-health", "drivers"]
+}

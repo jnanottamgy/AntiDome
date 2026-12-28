@@ -45,6 +45,9 @@ function Test-Protection {
     if ((Get-Reg $exp 'SmartScreenEnabled') -eq 'Off') { $weak += 'no warning before running unknown downloads (SmartScreen)'; $do += @{ type = 'reg-set'; key = $exp; name = 'SmartScreenEnabled'; value = 'Warn' } }
     if ((Get-Reg 'HKLM\SOFTWARE\Policies\Microsoft\Windows\System' 'EnableSmartScreen') -eq 0 -and -not $work) { $weak += 'the download warning (SmartScreen) is blocked by a hidden setting'; $do += @{ type = 'reg-remove'; key = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\System'; name = 'EnableSmartScreen' } }
     if ((Get-Reg 'HKLM\SYSTEM\CurrentControlSet\Control\CI\Config' 'VulnerableDriverBlocklistEnable') -eq 0) { $weak += 'the block on known dangerous drivers is off'; $do += @{ type = 'reg-set'; key = 'HKLM\SYSTEM\CurrentControlSet\Control\CI\Config'; name = 'VulnerableDriverBlocklistEnable'; value = 1 } }
+    if ((Get-Reg 'HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest' 'UseLogonCredential') -eq 1) { $weak += 'Windows keeps your password readable in memory (WDigest), where thieves look first'; $do += @{ type = 'reg-set'; key = 'HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest'; name = 'UseLogonCredential'; value = 0 } }
+    if ((Get-Reg 'HKLM\SYSTEM\CurrentControlSet\Control\Lsa' 'LimitBlankPasswordUse') -eq 0) { $weak += 'accounts without a password can be used from other computers'; $do += @{ type = 'reg-set'; key = 'HKLM\SYSTEM\CurrentControlSet\Control\Lsa'; name = 'LimitBlankPasswordUse'; value = 1 } }
+    $msi = 'SOFTWARE\Policies\Microsoft\Windows\Installer'; if ((Get-Reg "HKLM\$msi" 'AlwaysInstallElevated') -eq 1 -and (Get-Reg "HKCU\$msi" 'AlwaysInstallElevated') -eq 1) { $weak += 'any installer gets full rights without asking'; $do += @{ type = 'reg-remove'; key = "HKLM\$msi"; name = 'AlwaysInstallElevated' } }
     if ($defender -and -not $mp.IsTamperProtected -and -not $State.machine.server) { $weak += 'tamper protection is off, so malware can switch the antivirus off'; $hand += 'tamper protection: Windows Security, Virus and threat protection, Manage settings' }
     if ($weak) { Add-Finding 'safety-settings' 'Weak spot' "$($weak.Count) Windows safety $(if ($weak.Count -eq 1) { 'setting is' } else { 'settings are' }) off or weakened" '' $weak ((@($(if ($do) { 'turn them back on. Can be undone. Needs a restart' })) + @($hand | ForEach-Object { "by hand: $_" }) | Where-Object { $_ }) -join '. ') $do }
 
@@ -125,7 +128,15 @@ function Test-WaysIn {
     $everyone = @(if ($IsAdmin) { Get-SmbShare -Special $false | Where-Object { $_.Path } | ForEach-Object { $n = $_.Name; Get-SmbShareAccess -Name $n | Where-Object { $_.AccountName -match '(?i)^(everyone|.*\\guests?)$' -and $_.AccessRight -in 'Full', 'Change' -and $_.AccessControlType -eq 'Allow' } | ForEach-Object { $n } } }) | Select-Object -Unique
     if ($everyone) { Add-Finding 'shares' 'Weak spot' 'Folders on this PC can be changed by anyone on the network' ($everyone -join ', ') @('ransomware on another PC could reach them') 'right-click each folder, Properties, Sharing, and choose who may use it' }
 
+    # Keys that open this PC from outside without a password
+    $keys = @(foreach ($f in "$env:ProgramData\ssh\administrators_authorized_keys", "$env:USERPROFILE\.ssh\authorized_keys") { if ([IO.File]::Exists($f)) { foreach ($l in @(try { [IO.File]::ReadAllLines($f) } catch { })) { if ($l -match '(ssh-|ecdsa-|sk-)\S+\s+\S+\s*(.*)$') { "$(if ($Matches[2].Trim()) { $Matches[2].Trim() } else { 'no name' })$(if ($f -like '*administrators_*') { ' (with admin rights)' })" } } } })
+    if ($keys) { Add-Finding 'ssh-keys' 'Weak spot' "$($keys.Count) $(if ($keys.Count -eq 1) { 'key' } else { 'keys' }) can open this PC from outside without a password" (($keys | Select-Object -First 6) -join ', ') @('whoever holds one of them gets in, and attackers add their own') "ask the user which names they know, and take the others out of administrators_authorized_keys in $env:ProgramData\ssh and authorized_keys in the .ssh folder" }
+    if (-not $IsAdmin -and (Open-Key 'HKLM\SYSTEM\CurrentControlSet\Services\sshd')) { Add-Gap 'Keys that open this PC from outside with admin rights' 'needs admin rights' }
+
     # Accounts
+    $me = "$([Security.Principal.WindowsIdentity]::GetCurrent().User)"; $on = @(Get-LocalUser | Where-Object { $_.Enabled } | ForEach-Object { "$($_.SID)" })
+    $bosses = @(Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { "$($_.ObjectClass)" -eq 'User' -or $_.PrincipalSource -eq 'Local' } | Where-Object { "$($_.SID)" -ne $me -and "$($_.SID)" -notmatch '-500$' -and $on -contains "$($_.SID)" } | ForEach-Object { Leaf "\$($_.Name)" })
+    if ($bosses -and -not $State.machine.work) { Add-Finding 'admins' 'Tidy up' 'Other accounts have admin rights on this PC' (($bosses | Select-Object -First 6) -join ', ') @('normal for a family member or the person who set it up. Attackers also add such accounts') 'ask the user if they know them' }
     $hidden = @(Get-Values "$NT\Winlogon\SpecialAccounts\UserList" | Where-Object { $_.Data -eq 0 } | ForEach-Object { $_.Name })
     foreach ($u in @(Get-LocalUser | Where-Object { $_.Enabled })) {
         if ($hidden -contains $u.Name -or $u.Name -match '\$$') { Add-Finding "hidden-user:$($u.Name)" 'Suspicious' 'A user account is hidden from the login screen' $u.Name @('attackers do this to keep a way back in. A few programs do it too') 'ask the user if they know it. If not, switch the account off. Can be undone' @(@{ type = 'user-off'; name = $u.Name }) }
@@ -143,13 +154,13 @@ $KnownDns = '^(1\.1\.1\.[123]|1\.0\.0\.[123]|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.(9|1
 function Test-Internet {
     # The hosts file can quietly send web addresses to the wrong place
     $path = "$Win\System32\drivers\etc\hosts"; $bad = @(); $blocked = @()
-    foreach ($l in @(Get-Content -LiteralPath $path)) {
+    foreach ($l in @(try { [IO.File]::ReadAllLines($path) } catch { })) {
         if ($l -notmatch '^\s*([0-9a-fA-F:.]+)\s+([^#]+)') { continue }; $ip = $Matches[1]; $names = $Matches[2]
         if ($names -notmatch $Guarded) { continue }
         if ($ip -match '^(0\.0\.0\.0|127\.|::1?$)') { if ($names -match '(?i)(windowsupdate|update\.microsoft|defender|smartscreen|virustotal|malwarebytes|kaspersky|avast|avg|bitdefender|eset|norton|mcafee|sophos|avira|trendmicro|f-secure|drweb)') { $blocked += $l.Trim() } } else { $bad += $l.Trim() }
     }
-    if ($bad) { Add-Finding 'hosts-redirect' 'Danger' 'Well-known websites are being sent to the wrong place' (($bad | Select-Object -First 4) -join '; ') @('the hosts file sends real web addresses to someone else''s computer', 'this is how fake login pages are done') 'remove those lines. Can be undone' @(@{ type = 'hosts-remove'; lines = $bad }) }
-    if ($blocked) { Add-Finding 'hosts-block' 'Suspicious' 'Security websites are blocked on this PC' (($blocked | Select-Object -First 4) -join '; ') @('malware does this so the antivirus cannot update or be downloaded') 'remove those lines. Can be undone' @(@{ type = 'hosts-remove'; lines = $blocked }) }
+    if ($bad) { Add-Finding 'hosts-redirect' 'Danger' 'Well-known websites are being sent to the wrong place' (($bad | Select-Object -First 4) -join '; ') @('the hosts file sends real web addresses to someone else''s computer', 'this is how fake login pages are done') 'switch those lines off. Can be undone' @(@{ type = 'hosts-off'; lines = $bad }) }
+    if ($blocked) { Add-Finding 'hosts-block' 'Suspicious' 'Security websites are blocked on this PC' (($blocked | Select-Object -First 4) -join '; ') @('malware does this so the antivirus cannot update or be downloaded') 'switch those lines off. Can be undone' @(@{ type = 'hosts-off'; lines = $blocked }) }
 
     foreach ($id in Get-SubKeys 'HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces') {
         $k = "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$id"

@@ -21,14 +21,24 @@ place	40	w	(wscript|cscript|mshta|powershell|pwsh|cmd|python|pythonw|autoit3?|no
 disarm	90	w	(set|add)-mppreference.*(disable|exclusion)|disableantispyware|sc(\.exe)? +(stop|delete|config) +(windefend|sense|wdnissvc)	tries to switch off or blind the antivirus
 ransom	90	w	vssadmin.*delete.*shadows|wmic.*shadowcopy.*delete|wbadmin.*delete|bcdedit.*recoveryenabled.*no	deletes the backups Windows keeps, which ransomware does
 miner	80	a	stratum[0-9]?\+(tcp|ssl|tls)|--donate-level|--algo[ =](rx|cn|kawpow|ethash)|xmrig|minexmr|nanopool|supportxmr|2miners	mines cryptocurrency
-download	70	u	(curl|wget)[^|]*\| *(sudo +)?(ba|z|da|k)?sh( |$)	downloads something from the internet and runs it straight away
+download	70	u	(curl|wget)[^|]*\| *(sudo +)?(ba|z|da|k)?sh([])}; &]|$)	downloads something from the internet and runs it straight away
 download	70	u	(ba|z|da|k)?sh -c .*[$][(](curl|wget)	downloads something from the internet and runs it straight away
-hidden	80	u	base64 +(-d|--decode)[^|]*\| *(sudo +)?(ba|z|da|k)?sh	unscrambles hidden instructions and runs them
+hidden	80	u	base64 +(-d|--decode)[^|]*\| *(sudo +)?(ba|z|da|k)?sh([])}; &]|$)	unscrambles hidden instructions and runs them
 trick	80	u	/dev/tcp/|(nc|ncat|netcat) .*-e +[^ ]*sh|mkfifo .*(nc|ncat)( |$)	gives someone else control of this computer over the internet
 trick	60	u	python[0-9.]* -c .*(exec|eval)[(].*(base64|decode|decompress)	unscrambles hidden instructions and runs them
 trick	80	u	osascript.*(hidden answer|default answer.*password)	shows a fake password box
 steal	80	u	dscl .* -authonly|security +(dump-keychain|find-generic-password.* -w)	tries to read or test your password
 trick	50	u	xattr +-(c|r|rc|cr|d +com\.apple\.quarantine)	switches off the Mac's safety check on a download
-place	50	u	(^| )(/private)?(/tmp|/var/tmp|/dev/shm)/[^ ]+	runs from a temporary folder
+place	50	u	(^ *|[;&|(] *|(sh|exec|nohup|sudo|source|python[0-9.]*|perl|ruby|node|open) +)(/private)?(/tmp|/var/tmp|/dev/shm)/[^ ;|&]+	runs from a temporary folder
 hidden	50	u	(^| |/)\.[a-z0-9_-]+/\.[a-z0-9_.-]+	runs from a hidden folder inside a hidden folder
 ransom	60	u	chattr +[+]i|histfile=/dev/null|unset +histfile|history +-c	hides its tracks or makes itself hard to remove
+steal	50	a	(^|[ ;|&(])(tar|zip|7z|cp|cat|base64|gzip|curl|wget|rsync|scp|rclone|copy|xcopy|robocopy|compress-archive|copy-item|get-content) [^|;]*(login data|cookies\.sqlite|[/\\]cookies|logins\.json|key4\.db|\.git-credentials|\.aws[/\\]credentials|id_(rsa|ed25519|ecdsa)([^.a-z0-9_]|$)|wallet\.dat|login\.keychain|gh/hosts\.yml|/etc/shadow)	collects saved passwords, cookies or keys
+steal	70	a	(\.npmrc|\.ssh.{0,3}id_|\.aws.credentials|\.git-credentials|gh.hosts\.yml|\.docker.config\.json|login data|wallet\.dat|key4\.db|logins\.json|local state|nkbihfbeogaeaoehlefnkodbefgpgknn).*(\.npmrc|\.ssh.{0,3}id_|\.aws.credentials|\.git-credentials|gh.hosts\.yml|\.docker.config\.json|login data|wallet\.dat|key4\.db|logins\.json|local state|nkbihfbeogaeaoehlefnkodbefgpgknn)	looks through the places where passwords, keys and wallets are kept
+upload	40	a	curl [^|;]*( -f +[^ ]*=@| --form| --data| --upload-file| -[a-z]*d +| -[a-z]*x +(post|put))|wget [^|;]*--post|fetch\(.*method: *(post|put)|method: *(post|put).*body:|requests\.(post|put)\(|\.upload(string|file|data)\(|(invoke-webrequest|invoke-restmethod|irm|iwr) [^|;]*-method +(post|put)	sends data to someone on the internet
+upload	70	a	api\.telegram\.org/bot|discord(app)?\.com/api/webhooks|webhook\.site/	sends what it finds to a chat channel, the way password thieves do
+tunnel	40	a	(auto)?ssh(\.exe)? [^|;]*-[a-z]*r +[^ ]*:[^ ]*:[0-9]+	opens a tunnel that lets someone outside come in
+trick	80	u	socat .*exec:|(python[0-9.]*|perl|ruby|php) [^|]*(socket|fsockopen).*(connect|dup2|/sh)	gives someone else control of this computer over the internet
+trick	50	u	node_options=.*(--require|--import)|bash_env=|dyld_insert_libraries=|ld_preload=	slips extra code into other programs
+trick	50	a	(^|[ /;|&(])(nc|ncat|netcat)(\.exe)? +(-[a-z]+ +)*-[a-z]*l[a-z]*( |$)	waits for someone outside to connect and take over
+trick	60	w	[wc]script(\.exe)? .*//e:[a-z.]+ .*\.(dat|txt|log|tmp|ini|db|bin|jpg|png|gif|cfg|xml|json|dll|exe)	runs a script that is dressed up as another kind of file
+steal	30	a	\.aws[/\\]+credentials|\.ssh[/\\]+id_[a-z0-9]+([^.a-z0-9_]|$)|\.git-credentials|login data|logins\.json|key4\.db|wallet\.dat|\.docker[/\\]+config\.json|\.kube[/\\]+config	touches a place where passwords or keys are kept
