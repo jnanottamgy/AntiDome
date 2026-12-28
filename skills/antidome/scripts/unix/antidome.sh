@@ -168,7 +168,7 @@ rate() {
 # The riskiest places come first. Everything up to and including "risky folders" is the first look.
 STEPS='test_protection test_updates test_ways_in test_internet find_startup find_running find_browser find_programs find_entry find_ai_tools test_drivers test_hardware test_speed search_risky search_drives test_clutter'
 FIRST_LOOK=14 ALL_STEPS=16
-in_words() { case $1 in test_protection) echo protection ;; test_updates) echo updates ;; test_ways_in) echo 'ways in from outside' ;; test_internet) echo 'internet settings' ;; find_startup) echo 'what starts by itself' ;; find_running) echo 'what is running' ;; find_browser) echo browsers ;; find_programs) echo 'installed programs' ;; find_entry) echo 'how things got in' ;; find_ai_tools) echo 'AI tools' ;; test_drivers) echo drivers ;; test_hardware) echo hardware ;; test_speed) echo speed ;; search_risky) echo 'risky folders' ;; search_drives) echo 'every drive' ;; test_clutter) echo clutter ;; esac; }
+in_words() { case $1 in test_protection) echo protection ;; test_updates) echo updates ;; test_ways_in) echo 'ways in from outside' ;; test_internet) echo 'internet settings' ;; find_startup) echo 'what starts by itself' ;; find_running) echo 'what is running' ;; find_browser) echo browsers ;; find_programs) echo 'installed programs' ;; find_entry) echo 'how things got in' ;; find_ai_tools) echo 'AI tools' ;; test_drivers) echo drivers ;; test_hardware) echo hardware ;; test_speed) echo speed ;; search_risky) echo 'risky folders' ;; search_drives) echo 'every drive' ;; test_clutter) echo clutter ;; *) echo "$1" ;; esac; }
 
 # On a sick computer some tools can hang for ever. If one check gets stuck, a helper ends this run,
 # and the next run skips that check and says so.
@@ -176,7 +176,7 @@ watchdog() { # SECONDS
   local me=$$
   (
     trap - EXIT; self=$(exec sh -c 'echo "$PPID"'); sleep "$1" </dev/null >/dev/null 2>&1; [ -s "$STATE/trying" ] || exit
-    echo "AntiDome got stuck on '$(in_words "$(cat "$STATE/trying")")' and stopped. Nothing was changed. Run scan again: it will skip that check and carry on."
+    echo "AntiDome got stuck on '$(in_words "$(cat "$STATE/trying")")' and stopped. Nothing was changed. $(case $(cat "$STATE/trying") in look | read) echo 'Tell the user what you have so far.' ;; *) echo 'Run scan again: it will skip that check and carry on.' ;; esac)"
     kill -TERM "$me"
     # The shell only listens once the stuck tool is gone, so end what it started, and nothing else
     for p in $(ps -axo pid=,ppid= | awk -v top="$me" -v self="$self" '{ up[$1] = $2 } END { for (p in up) { q = p; mine = 1; while (q != top && (q in up)) { if (q == self) mine = 0; q = up[q] } if (q == top && p != top && mine) print p } }'); do kill -9 "$p"; done 2>/dev/null
@@ -184,6 +184,7 @@ watchdog() { # SECONDS
   DOG=$!
 }
 
+stop_watchdog() { local p; for p in $(ps -axo pid=,ppid= | awk -v p="$DOG" '$2 == p { print $1 }') "$DOG"; do kill "$p"; done 2>/dev/null; wait "$DOG" 2>/dev/null; }
 scan() {
   local step name code done_at
   step=$(get step); done_at=$(get finished)
@@ -209,7 +210,7 @@ scan() {
     if [ $step -ge $FIRST_LOOK ] && [ -z "$(get first)" ]; then put first "$(now)"; break; fi
   done
   [ "$step" -ge $ALL_STEPS ] && [ -z "$(get finished)" ] && put finished "$(now)"
-  for name in $(ps -axo pid=,ppid= | awk -v p="$DOG" '$2 == p { print $1 }') "$DOG"; do kill "$name"; done 2>/dev/null; wait "$DOG" 2>/dev/null
+  stop_watchdog
   return 0
 }
 
@@ -261,8 +262,10 @@ report() {
 
 case $COMMAND in
   scan) scan; report | tee "$STATE/report.txt" ;;
-  look) look; put looked "$(get started)" ;;
-  read) read_all ${PATHS[@]+"${PATHS[@]}"} ;;
+  look | read)   # these open things that strangers made, so they get the same helper
+    echo "$COMMAND" >"$STATE/trying"; watchdog 150
+    if [ "$COMMAND" = look ]; then look; put looked "$(get started)"; else read_all ${PATHS[@]+"${PATHS[@]}"}; fi
+    : >"$STATE/trying"; stop_watchdog ;;
   *)
     [ "$COMMAND" = plan ] && COMMAND=fix YES='' LEAVE=''
     for FILE in ${PATHS[@]+"${PATHS[@]}"}; do   # a file that has no number yet gets one

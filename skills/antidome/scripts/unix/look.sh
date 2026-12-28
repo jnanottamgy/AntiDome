@@ -196,7 +196,7 @@ other_programs() {
   for d in "$ME/.local/opt" "$ME/Applications" "$ME/opt" /opt "$ME/.local/bin" "$ME/bin" /usr/local/bin; do
     ls -d "$d"/* | { if have dpkg-query || have rpm; then unowned; else cat; fi; } | newest_first >"$WORK/hand"; [ $SYSTEM = mac ] && [ "$d" = "$ME/Applications" ] && continue
     if [ "$(wc -l <"$WORK/hand")" -gt 8 ]; then echo "in $d, newest first:$(printf '\001')$(sed 's#.*/##' "$WORK/hand" | head -60 | paste -sd, - | sed 's/,/, /g')"; continue; fi   # a folder full of tools
-    while IFS= read -r f; do n=$f; [ -d "$f" ] && n=$(find "$f" -maxdepth 2 -type f | head -1); how=$(cat "$f"/version* "$f"/VERSION* 2>/dev/null | head -1 | cut -c1-40); echo "$f, from $(day_of "${n:-$f}")${how:+, says it is version $how}"; done <"$WORK/hand"
+    while IFS= read -r f; do n=$f; [ -d "$f" ] && n=$(find "$f" -maxdepth 2 -type f | head -1); how=$(find "$f" -maxdepth 1 -type f -iname 'version*' -exec head -c 60 {} \; 2>/dev/null | head -1 | cut -c1-40); echo "$f, from $(day_of "${n:-$f}")${how:+, says it is version $how}"; done <"$WORK/hand"
   done
 }
 

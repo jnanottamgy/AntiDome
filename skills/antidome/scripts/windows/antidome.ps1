@@ -289,7 +289,7 @@ $FirstLook = 14
 $TryingFile = Join-Path $StateDir 'trying'
 $ScanDone = New-Object Threading.ManualResetEvent $false   # wakes that thread up when all is well. Otherwise Windows PowerShell waits for it before it closes
 function Start-Watchdog([int]$After) {
-    $w = [PowerShell]::Create(); [void]$w.AddScript({ param($ms, $file, $done) if ($done.WaitOne($ms)) { return }; $step = try { [IO.File]::ReadAllText($file) } catch { '' }; if ($step) { [Console]::Out.WriteLine("AntiDome got stuck on '$step' and stopped. Nothing was changed. Run scan again: it will skip that check and carry on."); [Console]::Out.Flush(); [Environment]::Exit(5) } }).AddArgument($After * 1000).AddArgument($TryingFile).AddArgument($ScanDone); [void]$w.BeginInvoke()
+    $w = [PowerShell]::Create(); [void]$w.AddScript({ param($ms, $file, $done) if ($done.WaitOne($ms)) { return }; $step = try { [IO.File]::ReadAllText($file) } catch { '' }; if ($step) { [Console]::Out.WriteLine("AntiDome got stuck on '$step' and stopped. Nothing was changed. $(if ($step -in 'look', 'read') { 'Tell the user what you have so far.' } else { 'Run scan again: it will skip that check and carry on.' })"); [Console]::Out.Flush(); [Environment]::Exit(5) } }).AddArgument($After * 1000).AddArgument($TryingFile).AddArgument($ScanDone); [void]$w.BeginInvoke()
 }
 
 function Start-Scan {
@@ -378,8 +378,11 @@ if ($Command -eq 'scan') {
         $report; Write-Time 'end'
     }
 }
-elseif ($Command -eq 'look') { $ErrorActionPreference = 'SilentlyContinue'; Use Microsoft.PowerShell.Diagnostics; Write-Look; $ErrorActionPreference = 'Stop'; $State.looked = $State.started; Save-State }
-elseif ($Command -eq 'read') { $ErrorActionPreference = 'SilentlyContinue'; Read-All $Targets; Save-Seen }
+elseif ($Command -in 'look', 'read') {   # these open things that strangers made, so the second thread watches here as well
+    [IO.File]::WriteAllText($TryingFile, $Command); Start-Watchdog 150; $ErrorActionPreference = 'SilentlyContinue'
+    if ($Command -eq 'look') { Write-Look; $State.looked = $State.started; Save-State } else { Read-All $Targets; Save-Seen }
+    [IO.File]::Delete($TryingFile); [void]$ScanDone.Set()
+}
 else {
     if (-not $State.others) { $State.others = @{} }
     if ($Command -eq 'plan') { $Command = 'fix'; $Yes = $false; $Leave = $false }
