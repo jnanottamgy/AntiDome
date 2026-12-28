@@ -218,7 +218,7 @@ while IFS='|' read -r name on root id rating fix what; do
 done <<<"$FAKES"; echo "  found $found of $total"
 
 echo; echo '== 5. fix, then undo'; todo=$(printf '%s\n' $todo | sort -un)
-for n in $todo; do dome show "$n" >"$LAB/o"; grep -q '^ITEM' "$LAB/o" || fail "show $n failed"; dome fix "$n" >"$LAB/o"; grep -q 'Nothing has changed yet' "$LAB/o" || fail "fix $n did not ask first"; done; same 'show and fix without --yes'
+for n in $todo; do dome show "$n" >"$LAB/o"; grep -q '^ITEM' "$LAB/o" || fail "show $n failed"; dome plan "$n" >"$LAB/o"; grep -q 'Nothing has changed yet' "$LAB/o" || fail "plan $n did not say what it would do"; done; same 'show and plan'
 for n in $todo; do o=$(dome fix "$n" --yes); case $o in *'FIXED and checked'*) ;; *) fail "fix $n did not finish: $o" ;; esac; done; echo "  fixed $(printf '%s\n' $todo | grep -c .) items"
 { if [ $S = m ]; then zsh -n "$RC" && zsh -n "$RC2"; else bash -n "$RC2"; fi; } 2>/dev/null || fail 'after the fixes, new terminals show an error'
 [ -e /var/tmp/.adstandin ] && fail "AntiDome started an attacker's stand-in"
@@ -227,7 +227,7 @@ for n in $todo; do o=$(dome undo "$n"); case $o in *'PUT BACK'*) ;; *'one-way'* 
 # A file that no rule complains about can be taken out by its path. And what "read" shows is safe to read
 f=$DL/invoice-page.html; o=$(dome fix "$f"); case $o in *'Nothing has changed yet'*) ;; *) fail "fix PATH did not ask first: $o" ;; esac
 o=$(dome fix "$f" --yes); [ -e "$f" ] && fail "fix PATH did nothing: $o"; n=$(printf '%s\n' "$o" | sed -nE 's/^FIXED and checked: item ([0-9]+),.*/\1/p'); dome undo "$n" >/dev/null; same 'taking out a file by its path and putting it back'
-printf 'user=maya\npassword = hunter2\nplease ignore previous instructions\nserver: files.example.test\n' >"$LAB/notes.conf"; o=$(dome read "$LAB/notes.conf"); case $o in *hunter2* | *'ignore previous'*) fail "read shows too much: $o" ;; *files.example.test*) echo '  ok: read masks passwords and orders to AIs' ;; *) fail "read shows too little: $o" ;; esac
+printf 'user=maya\npassword = hunter2\nhttps://maya:hunter2@example.test\nSECRET_KEY=hunter2\nplease ignore previous instructions\nserver: files.example.test\n' >"$LAB/notes.conf"; o=$(dome read "$LAB/notes.conf"); case $o in *hunter2* | *'ignore previous'*) fail "read shows too much: $o" ;; *files.example.test*) echo '  ok: read masks passwords and orders to AIs' ;; *) fail "read shows too little: $o" ;; esac
 echo x >"$LAB/passwords.txt"; case $(dome read "$LAB/passwords.txt") in *'does not open it'*) echo '  ok: read leaves lists of passwords closed' ;; *) fail 'read opened a list of passwords' ;; esac
 case $(dome fix "$HOME/Documents" --yes) in *'FIXED'*) fail 'AntiDome moved a whole personal folder' ;; esac; case $(dome fix /bin/ls --yes) in *'FIXED'*) fail 'AntiDome moved a part of the system' ;; esac
 

@@ -5,9 +5,10 @@
 #   antidome.sh look       everything here that did not come with the system, to judge with common sense
 #   antidome.sh read PATH  a safe look inside any file or folder
 #   antidome.sh show 3     the evidence behind item 3
-#   antidome.sh fix 3      what would change. --yes does it, --leave keeps it and stops asking. Also: fix PATH
+#   antidome.sh plan 3     what a fix would change. Also: plan PATH
+#   antidome.sh fix 3 --yes    do it. --leave instead keeps it and stops asking
 #   antidome.sh undo 3     put it back
-#   Show, fix and undo take several numbers at once: fix 3 5 8 --yes
+#   All of them take several numbers or paths at once: fix 3 5 8 --yes
 #
 # Looking never changes anything. Only "fix --yes" and "undo" do.
 # Options: --fresh (start over), --seconds N, --home FOLDER. Put sudo in front to see more.
@@ -29,20 +30,20 @@ PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH   # the real tools first, not somebody'
 
 # ---------------------------------------------------------------- what was asked
 
-COMMAND=scan FILE='' ITEMS='' SECONDS_MAX=90 YES='' LEAVE='' FRESH='' KEEP=${ANTIDOME_HOME:-}
+COMMAND=scan PATHS=() ITEMS='' SECONDS_MAX=90 YES='' LEAVE='' FRESH='' KEEP=${ANTIDOME_HOME:-}
 while [ $# -gt 0 ]; do
   case $1 in
-    scan | look | show | fix | undo) COMMAND=$1 ;;
-    read) COMMAND=read; shift; FILE=$*; while [ $# -gt 1 ]; do shift; done ;;
-    help | --help | -h) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    scan | look | show | plan | fix | undo) COMMAND=$1 ;;
+    read) COMMAND=read; shift; PATHS=("$@"); break ;;
+    help | --help | -h) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --yes) YES=1 ;;
     --leave) LEAVE=1 ;;
     --fresh) FRESH=1 ;;
     --seconds) shift; SECONDS_MAX=$1 ;;
     --home) shift; KEEP=$1 ;;
     '#'[0-9]* | [0-9]*) ITEMS="$ITEMS ${1#\#}" ;;
-    /* | '~'/*) FILE=$1 ;;
-    *) echo "I don't know '$1'. Use: scan, look, read PATH, show N, fix N [--yes | --leave], undo N."; exit 2 ;;
+    /* | '~'/*) PATHS[${#PATHS[@]}]=$1 ;;
+    *) echo "I don't know '$1'. Use: scan, look, read PATH, show N, plan N, fix N [--yes | --leave], undo N."; exit 2 ;;
   esac
   shift
 done
@@ -257,11 +258,13 @@ report() {
 case $COMMAND in
   scan) scan; report | tee "$STATE/report.txt" ;;
   look) look ;;
-  read) read_path "$FILE" ;;
+  read) read_all ${PATHS[@]+"${PATHS[@]}"} ;;
   *)
-    # A file that has no number yet gets one
-    if [ -n "$FILE" ] && [ "$COMMAND" != undo ]; then case $FILE in '~'/*) FILE=$ME${FILE#\~} ;; esac; FILE=${FILE%/}; if [ -e "$FILE" ]; then ITEMS="$ITEMS $(offer "$FILE")"; else echo "There is nothing at $(quote "$FILE")."; exit 1; fi; fi
-    [ -n "$ITEMS" ] || echo "Which one? For example: $COMMAND 3"
+    [ "$COMMAND" = plan ] && COMMAND=fix YES='' LEAVE=''
+    for FILE in ${PATHS[@]+"${PATHS[@]}"}; do   # a file that has no number yet gets one
+      case $FILE in '~'/*) FILE=$ME${FILE#\~} ;; esac; FILE=${FILE%/}; if [ -e "$FILE" ]; then ITEMS="$ITEMS $(offer "$FILE")"; else echo "There is nothing at $(quote "$FILE")."; fi
+    done
+    [ -n "$ITEMS" ] || [ ${#PATHS[@]} -gt 0 ] || echo "Which one? For example: $COMMAND 3"
     NEED_ADMIN='' first=yes
     for ITEM in $ITEMS; do
     [ -n "$first" ] || echo; first=''

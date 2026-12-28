@@ -63,6 +63,8 @@ test_hardware() {
 }
 
 test_speed() {
+  local n p; read -r n p < <(ps -axo ppid=,stat= 2>/dev/null | awk '$2 ~ /^Z/ { n[$1]++ } END { for (p in n) if (n[p] > m) { m = n[p]; w = p } if (m >= 20) print m, w }')
+  [ -n "$n" ] && finding dead-processes 'Tidy up' 'A program keeps leaving dead processes behind' "$(ps -p "$p" -o args= 2>/dev/null)" "$n of them so far. They do nothing, but at some point no new program can start" 'close that program, update it or uninstall it' ''
   local at gap busy mem big days n cores what
   # Two looks at every program, some seconds apart, show who is really busy.
   have ps || { gap 'What keeps this computer busy' 'this computer has no ps command (install the procps package)'; return 0; }

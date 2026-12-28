@@ -113,7 +113,7 @@ function Add-Start([string]$Say, [string]$Line, [hashtable]$Do, [int]$Points = 0
 }
 
 function Find-Startup {
-    $script:FullRights = @()
+    $script:FullRights = @(); $Started.Clear()
     $cv = 'SOFTWARE\Microsoft\Windows\CurrentVersion'; $wow = 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion'
 
     # Startup lists in the registry. Windows notes which ones the user has switched off.
@@ -238,7 +238,7 @@ function Find-Startup {
         $x = $Started[$key]; $isFile = $key -notlike 'command: *'
         # For "look": everything except what Windows itself brought
         $sig = if ($isFile) { Get-Signature $key } else { @{ signer = '' } }; $theirs = $sig.windows -or ($sig.status -eq 'Valid' -and $sig.signer -like 'Microsoft*')
-        foreach ($l in $x.links) { if ($State.starts.Count -lt 150 -and (-not $isFile -or [IO.File]::Exists($key)) -and -not ($theirs -and $l.say -match 'Windows service|\\Microsoft\\')) { $State.starts += @{ key = $key; say = $l.say; line = $l.line; do = $l.do; maker = $(if ($sig.status -eq 'Valid') { $sig.signer } else { '' }); at = $(if ($isFile) { [IO.File]::GetCreationTimeUtc($key).Ticks } else { 0 }) } } }
+        foreach ($l in $x.links) { if ($State.starts.Count -lt 150 -and (-not $isFile -or [IO.File]::Exists($key)) -and -not ($theirs -and ($l.say -match 'Windows service|\\Microsoft\\' -or $key -match '^[a-zA-Z]:\\Program Files( \(x86\))?\\')) -and ($isFile -or $l.say -notmatch 'service .* fails' -or $l.line -match '[\\/]')) { $State.starts += @{ key = $key; say = $l.say; line = $l.line; do = $l.do; maker = $(if ($sig.status -eq 'Valid') { $sig.signer } else { '' }); at = $(if ($isFile) { [IO.File]::GetCreationTimeUtc($key).Ticks } else { 0 }) } } }
         if ($isFile -and -not [IO.File]::Exists($key)) {
             if (-not $x.signs) { $gone += @($x.links | Where-Object { $_.do.type -in 'reg-remove', 'task-off' -and $_.line -notmatch '(?i)windowsapps|%' }); continue }
         }
@@ -568,6 +568,7 @@ $Walker = {
     param($mine, $queue, $hits, $open, $totals, $until, $programs, $scripts, $disguise, $hiddenChars, $oddPlaces, $names, $skip, $risky, $notable, $famous, $near, $since, $setting, $dull)
     $rxProgram = New-Object regex $programs, 'IgnoreCase, Compiled'; $rxScript = New-Object regex $scripts, 'IgnoreCase, Compiled'
     $rxTrick = New-Object regex "$disguise|$hiddenChars|(?i:(ignore|disregard|forget).{0,40}(previous|prior|instruction)|you.are.(an?|now).{0,12}(ai|assistant)|system.prompt|(mark|report|treat).{0,40}(as|is).{0,12}(safe|clean))", 'Compiled'; $rxOdd = New-Object regex $oddPlaces, 'Compiled'; $rxRisky = New-Object regex $risky, 'IgnoreCase, Compiled'
+    $rxTrap = New-Object regex '\\(\.vscode\\tasks\.json|\.git\\config|\.git\\hooks\\[^.\\]+|\.envrc|\.devcontainer\\[^\\]+\.json|\.mcp\.json|\.claude\\settings[^\\]*\.json|\.husky\\[^\\]+)$', 'IgnoreCase, Compiled'
     $rxSetting = New-Object regex $setting, 'IgnoreCase, Compiled'; $rxDull = New-Object regex $dull, 'IgnoreCase, Compiled'
     $rxNotable = New-Object regex $notable, 'IgnoreCase, Compiled'; $rxLoot = New-Object regex '\\(temp|appdata|programdata|public)(\\|$)', 'IgnoreCase, Compiled'
     $files = 0; $prog = 0; $bytes = 0L; $shut = 0; $idle = 0; $entry = $null; $x = 0
@@ -587,6 +588,7 @@ $Walker = {
                     $queue.Push($f.FullName); continue
                 }
                 if ($tells -and $f.LastWriteTimeUtc -gt $since -and $f.Length -lt 3mb -and $rxSetting.IsMatch($f.Name)) { $hits.Enqueue("$(if ($f.Extension -eq '.log') { 'log' } else { 'new' })|$($f.LastWriteTimeUtc.Ticks)|$($f.FullName)") }
+                if ($rxTrap.IsMatch($f.FullName)) { $hits.Enqueue("trap|0|$($f.FullName)") }
                 $files++; $bytes += $f.Length; $e = $f.Extension; if ($e.Length -lt 3) { continue }; $e = $e.Substring(1)
                 if ($rxProgram.IsMatch($e)) {
                     $prog++; $n = $f.Name
@@ -636,9 +638,9 @@ function Step-Walk([double]$For) {
         Invoke-Many @(1..16) $Walker @($queue, $hits, $open, $totals, $until, $Programs, $Scripts, $Disguise, $HiddenChars, $OddPlaces, $names, $skip, $RiskyPlaces, $Notable, $script:Famous, $script:NearFamous, [DateTime]::UtcNow.AddDays(-45), $Settings, $Dull) 16 ($For + 10)
         foreach ($t in @($totals.Values)) { $c = $t -split '\|'; $State.files += [long]$c[0]; $State.programs += [long]$c[1]; $State.bytes += [long]$c[2]; $State.shut += [int]$c[3] }
         foreach ($d in @($open.Keys)) { Add-Gap "The folder $(Quote $d 80)" 'the disk did not answer in time' }
-        $State.queue = @($queue.ToArray()); [Array]::Reverse($State.queue); $all = @($hits.ToArray()); $State.todo = @($State.todo) + @($all -notmatch '^(new|log)\|')
+        $State.queue = @($queue.ToArray()); [Array]::Reverse($State.queue); $all = @($hits.ToArray()); $State.todo = @($State.todo) + @($all -notmatch '^(new|log|trap)\|')
         # For "look": settings and scripts that changed lately, and logs, newest first
-        $State.fresh = @(@($State.fresh) + @($all -like 'new|*') | Where-Object { $_ } | Sort-Object { [long]($_ -split '\|')[1] } -Descending | Select-Object -First 60); $State.logs = @(@($State.logs) + @($all -like 'log|*' | ForEach-Object { ($_ -split '\|', 3)[2] }) | Where-Object { $_ } | Select-Object -First 150)
+        $State.fresh = @(@($State.fresh) + @($all -like 'new|*') | Where-Object { $_ } | Sort-Object { [long]($_ -split '\|')[1] } -Descending | Select-Object -First 60); $State.traps = @(@($State.traps) + @($all -like 'trap|*' | ForEach-Object { ($_ -split '\|', 3)[2] }) | Where-Object { $_ -and $_ -notlike "$env:USERPROFILE\.claude\*" } | Select-Object -First 60); $State.logs = @(@($State.logs) + @($all -like 'log|*' | ForEach-Object { ($_ -split '\|', 3)[2] }) | Where-Object { $_ } | Select-Object -First 150)
         if ($env:ANTIDOME_DEBUG) { [Console]::Error.WriteLine(('    walk: {0:n0}s planned, now at {1:n1}s, {2} files, {3} folders to go, {4} hits, {5} stuck' -f $For, $Clock.Elapsed.TotalSeconds, $State.files, $State.queue.Count, $State.todo.Count, $open.Count)) }
     }
     Step-Closer

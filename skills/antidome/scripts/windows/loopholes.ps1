@@ -159,6 +159,9 @@ $KnownDns = '^(1\.1\.1\.[123]|1\.0\.0\.[123]|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.(9|1
 
 function Test-Internet {
     Use NetTCPIP
+    # Keys and passwords that lie around in plain files
+    $keys = @(@("$env:USERPROFILE\.git-credentials") + @(foreach ($d in 'Projects', 'source\repos', 'Documents', 'Desktop', 'Downloads') { Get-ChildItem -Path "$env:USERPROFILE\$d\*\public\.env*", "$env:USERPROFILE\$d\*\wwwroot\.env*", "$env:USERPROFILE\$d\*\dist\.env*" -File -Force | ForEach-Object { $_.FullName } }) | Where-Object { [IO.File]::Exists($_) -and $_ -notmatch 'example|sample' })
+    if ($keys) { Add-Finding 'plain-keys' 'Weak spot' 'Keys or passwords lie in ordinary files' (($keys | Select-Object -First 5) -join ', ') @('any program can read them', $(if ($keys -match '\.env') { 'a folder like "public" gets copied to the website, where everybody can download them' })) 'replace these keys, then keep them in a password manager or outside the published folder. Do not open the files here' }
     # The hosts file can quietly send web addresses to the wrong place
     $path = "$Win\System32\drivers\etc\hosts"; $bad = @(); $blocked = @()
     foreach ($l in @(try { [IO.File]::ReadAllLines($path) } catch { })) {

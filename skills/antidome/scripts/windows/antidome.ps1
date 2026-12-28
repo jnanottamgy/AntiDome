@@ -4,9 +4,10 @@
 #   antidome.ps1 look       everything here that did not come with Windows, to judge with common sense
 #   antidome.ps1 read PATH  a safe look inside any file or folder
 #   antidome.ps1 show 3     the evidence behind item 3
-#   antidome.ps1 fix 3      what would change. --yes does it, --leave keeps it and stops asking. Also: fix PATH
+#   antidome.ps1 plan 3     what a fix would change. Also: plan PATH
+#   antidome.ps1 fix 3 --yes    do it. --leave instead keeps it and stops asking
 #   antidome.ps1 undo 3     put it back
-#   Show, fix and undo take several numbers at once: fix 3 5 8 --yes
+#   All of them take several numbers or paths at once: fix 3 5 8 --yes
 #
 # Looking never changes anything. Only "fix --yes" and "undo" do.
 # Options: --admin (ask Windows for admin rights), --fresh (start over), --seconds N, --home FOLDER
@@ -21,7 +22,7 @@ $ProgressPreference = 'SilentlyContinue'
 $PSModuleAutoLoadingPreference = 'None'
 $env:PSModulePath = "$PSHOME\Modules;$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
 function Use([string[]]$Modules) {
-    foreach ($m in $Modules) { if (-not (Get-Module $m)) { foreach ($d in "$PSHOME\Modules", "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules") { if ([IO.File]::Exists("$d\$m\$m.psd1")) { Import-Module "$d\$m\$m.psd1"; break } } } }
+    foreach ($m in $Modules) { if (-not (Get-Module $m)) { foreach ($d in "$PSHOME\Modules", "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules") { if ([IO.Directory]::Exists("$d\$m")) { Import-Module ([IO.Directory]::GetFiles("$d\$m", "$m.psd1", 'AllDirectories')[0]); break } } } }
 }
 Use Microsoft.PowerShell.Utility, Microsoft.PowerShell.Management, Microsoft.PowerShell.Security, CimCmdlets
 try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
@@ -39,12 +40,11 @@ if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSyste
 
 # ---------------------------------------------------------------- what was asked
 
-$Command = 'scan'; $Items = @(); $Target = ''; $Seconds = 90; $Yes = $false; $Leave = $false; $Fresh = $false; $AskAdmin = $false; $HomeDir = $env:ANTIDOME_HOME
+$Command = 'scan'; $Items = @(); $Target = @(); $Seconds = 90; $Yes = $false; $Leave = $false; $Fresh = $false; $AskAdmin = $false; $HomeDir = $env:ANTIDOME_HOME
 $words = @($args | ForEach-Object { [string]$_ })
 for ($i = 0; $i -lt $words.Count; $i++) {
     switch -Regex ($words[$i]) {
-        '^(scan|look|show|fix|undo|help)$' { $Command = $_.ToLower(); break }
-        '^read$' { $Command = 'read'; $Target = @($words | Select-Object -Skip ($i + 1)) -join ' '; $i = $words.Count; break }
+        '^(scan|look|read|show|plan|fix|undo|help)$' { if ($Command -eq 'read') { $Target += $words[$i] } else { $Command = $_.ToLower() }; break }
         '^#?(\d+)$' { $Items += [int]$Matches[1]; break }
         '^--?yes$' { $Yes = $true; break }
         '^--?leave$' { $Leave = $true; break }
@@ -52,11 +52,10 @@ for ($i = 0; $i -lt $words.Count; $i++) {
         '^--?admin$' { $AskAdmin = $true; break }
         '^--?seconds$' { $i++; $Seconds = [Math]::Max(15, [int]$words[$i]); break }
         '^--?home$' { $i++; $HomeDir = $words[$i]; break }
-        '^(~|[a-zA-Z]:)[\\/]' { $Target = $words[$i]; break }
-        default { "I don't know '$($words[$i])'. Use: scan, look, read PATH, show N, fix N [--yes | --leave], undo N."; exit 2 }
+        default { if ($Command -eq 'read' -or $_ -match '^(~|[a-zA-Z]:)[\\/]') { $Target += $words[$i] } else { "I don't know '$($words[$i])'. Use: scan, look, read PATH, show N, plan N, fix N [--yes | --leave], undo N."; exit 2 } }
     }
 }
-if ($Command -eq 'help') { Get-Content -LiteralPath $PSCommandPath -TotalCount 14 | ForEach-Object { $_ -replace '^# ?', '' }; exit 0 }
+if ($Command -eq 'help') { Get-Content -LiteralPath $PSCommandPath -TotalCount 15 | ForEach-Object { $_ -replace '^# ?', '' }; exit 0 }
 
 # ---------------------------------------------------------------- small helpers
 
@@ -91,8 +90,8 @@ function Get-SubKeys([string]$Key) {
 function Invoke-Many([object[]]$Items, [scriptblock]$Script, [object[]]$With = @(), [int]$Threads = 8, [double]$Within = 60) {
     if (-not $Items) { return }
     $n = [Math]::Min($Threads, $Items.Count)
-    $with = [Management.Automation.Runspaces.InitialSessionState]::CreateDefault(); $with.Variables.Add((New-Object Management.Automation.Runspaces.SessionStateVariableEntry 'PSModuleAutoLoadingPreference', 'None', ''))
-    $pool = [RunspaceFactory]::CreateRunspacePool(1, $n, $with, $Host); $pool.Open()
+    $setup = [Management.Automation.Runspaces.InitialSessionState]::CreateDefault(); $setup.Variables.Add((New-Object Management.Automation.Runspaces.SessionStateVariableEntry 'PSModuleAutoLoadingPreference', 'None', ''))
+    $pool = [RunspaceFactory]::CreateRunspacePool(1, $n, $setup, $Host); $pool.Open()
     $jobs = for ($t = 0; $t -lt $n; $t++) {
         $mine = @(for ($k = $t; $k -lt $Items.Count; $k += $n) { $Items[$k] })
         $ps = [PowerShell]::Create(); $ps.RunspacePool = $pool
@@ -132,7 +131,7 @@ function Test-AiTalk([string]$Text) { ($Text -replace '[_\-.]+', ' ') -match $Ai
 function Format-Text($Text, [int]$Max = 150) {
     $t = [regex]::Replace([string]$Text, '[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u2028\u2029]', '')
     $t = ($t -replace '\s+', ' ').Replace('"', "'").Trim()
-    $t = [regex]::Replace($t, '(?i)\b[a-z]:\\(users|documents and settings)\\([^\\''/<>|]+)', {
+    $t = [regex]::Replace($t, '(?i)\b[a-z]:\\(users|documents and settings)\\([^\\''/<>|:]+)', {
             param($m)
             if ($m.Value -eq $env:USERPROFILE -or $m.Groups[2].Value -match '~\d$') { '~' } elseif ($m.Groups[2].Value -match '^(public|default|all users)$') { $m.Value } else { $m.Value.Substring(0, $m.Value.LastIndexOf('\') + 1) + '[another user]' }
         })
@@ -301,7 +300,7 @@ function Start-Scan {
         # A new scan starts from nothing. Only the item numbers, what the user wants left alone and what can be undone are kept.
         $script:State = @{
             format = 1; next = $State.next; numbers = $State.numbers; left = $State.left; actions = $State.actions; before = $before; started = Now; finished = 0; first = 0; step = 0; machine = Get-Machine
-            findings = @{}; others = @{}; starts = @(); programsNow = @(); addons = @(); fresh = @(); logs = @(); suspects = @{}; good = @(); gaps = @{}; checked = @{}; queue = @(); todo = @(); walked = @(); files = 0; programs = 0; bytes = 0; shut = 0; drivers = 0
+            findings = @{}; others = @{}; starts = @(); programsNow = @(); addons = @(); fresh = @(); logs = @(); traps = @(); suspects = @{}; good = @(); gaps = @{}; checked = @{}; queue = @(); todo = @(); walked = @(); files = 0; programs = 0; bytes = 0; shut = 0; drivers = 0
         }
     }
     Write-Time 'PC looked up'; $State.admin = $IsAdmin; Import-Rules; Write-Time 'rules read'
@@ -376,14 +375,15 @@ if ($Command -eq 'scan') {
     }
 }
 elseif ($Command -eq 'look') { $ErrorActionPreference = 'SilentlyContinue'; Use Microsoft.PowerShell.Diagnostics; Write-Look; $ErrorActionPreference = 'Stop'; Save-State }
-elseif ($Command -eq 'read') { $ErrorActionPreference = 'SilentlyContinue'; Read-Anything $Target; Save-Seen }
+elseif ($Command -eq 'read') { $ErrorActionPreference = 'SilentlyContinue'; Read-All $Target; Save-Seen }
 else {
     if (-not $State.others) { $State.others = @{} }
-    if ($Target -and $Command -ne 'undo') {   # a file that has no number yet gets one
-        $Target = ($Target -replace '^~', $env:USERPROFILE).Replace('/', '\').TrimEnd('\')
-        if (Test-Path -LiteralPath $Target) { $Items += Get-FileOffer $Target; Save-State } else { "There is nothing at $(Quote $Target)."; $Lock.Close(); exit 1 }
+    if ($Command -eq 'plan') { $Command = 'fix'; $Yes = $false; $Leave = $false }
+    foreach ($t in $Target) {   # a file that has no number yet gets one
+        $t = ($t -replace '^~', $env:USERPROFILE).Replace('/', '\').TrimEnd('\')
+        if (Test-Path -LiteralPath $t) { $Items += Get-FileOffer $t; Save-State } else { "There is nothing at $(Quote $t)." }
     }
-    if (-not $Items) { "Which one? For example: $Command 3" }
+    if (-not $Items -and -not $Target) { "Which one? For example: $Command 3" }
     $NeedAdmin = @(); $first = $true
     foreach ($Item in $Items) {
         if (-not $first) { '' }; $first = $false

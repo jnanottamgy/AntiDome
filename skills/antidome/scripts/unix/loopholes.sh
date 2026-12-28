@@ -146,6 +146,10 @@ PROTECTORS='update|virustotal|malwarebytes|kaspersky|avast|bitdefender|eset|nort
 KNOWN_DNS='^(1\.1\.1\.[123]|1\.0\.0\.[123]|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.(9|10|11)|149\.112\.112\.[0-9]+|208\.67\.2(22|20)\.[0-9]+|94\.140\.1[45]\.[0-9]+|76\.76\.(2|10)\.[0-9]+|185\.228\.16[89]\.[0-9]+|100\.100\.100\.100|45\.90\.(28|30)\.[0-9]+|169\.254\..*|10\..*|192\.168\..*|172\.(1[6-9]|2[0-9]|3[01])\..*|127\..*|::1|fe80.*|f[cd].*|2606:4700.*|2001:4860.*|2620:fe.*)$'
 
 test_internet() {
+  # Keys and passwords that lie around in plain files
+  local keys=''; [ -s "$ME/.git-credentials" ] && keys="$ME/.git-credentials"
+  keys="$keys$(find "$ME" -maxdepth 6 \( -name node_modules -o -name .cache -o -name Library -o -name .local \) -prune -o -type f -name '.env*' ! -name '*.example' ! -name '*.sample' \( -path '*/public/*' -o -path '*/public_html/*' -o -path '*/www/*' -o -path '*/htdocs/*' -o -path '*/static/*' -o -path '*/dist/*' \) -print 2>/dev/null | head -5 | sed 's/^/, /' | tr -d '\n')"; keys=${keys#, }
+  [ -n "$keys" ] && finding plain-keys 'Weak spot' 'Keys or passwords lie in ordinary files' "$keys" "any program can read them$(case $keys in *.env*) echo '; a folder like "public" gets copied to the website, where everybody can download them' ;; esac)" 'replace these keys, then keep them in a password manager or outside the published folder. Do not open the files here' ''
   local line ip names bad='' steps='' blocked='' bsteps='' odd s
   while IFS= read -r line; do
     set -f; set -- ${line%%#*}; set +f; ip=${1:-} names=''; [ $# -gt 1 ] && { shift; names=$*; }

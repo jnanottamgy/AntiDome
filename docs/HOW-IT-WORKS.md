@@ -4,24 +4,25 @@ For people who want to look under the hood before trusting it. That is a good ha
 
 ## The idea
 
-An AI is good at judging and explaining. It is slow and expensive at reading a million files, and it can be talked into things. So AntiDome splits the work:
+An AI is good at judging and explaining. It is slow and expensive at reading a million files, and it can be talked into things. Rules are the opposite. So AntiDome splits the work:
 
-- **The engine** (`skills/antidome/scripts/`) does all the looking and all the fixing. It is plain PowerShell on Windows and plain shell on Mac and Linux, using only what the system already has.
-- **The AI** reads the engine's short report, judges the unclear cases, explains everything in plain words and asks what to do. Its instructions are in `skills/antidome/SKILL.md`.
+- **The engine** (`skills/antidome/scripts/`) knows the tricks of malware. It checks every file, every startup place and the health of the machine, and it does all the fixing. It is plain PowerShell on Windows and plain shell on Mac and Linux, using only what the system already has.
+- **The AI** has common sense. The engine hands it a list of everything that didn't come with the system, and it asks what no rule can: does this fit this person? It judges, explains in plain words and asks what to do. Its instructions are in `skills/antidome/SKILL.md`.
+
+We learned this the hard way. The first version gave the AI only the engine's findings. On a computer prepared by an independent tester, an AI without AntiDome then found twice as much as one with it, because no rule expects a mail filter that sends a candle shop's invoices to a stranger. Now the AI gets both.
 
 ```mermaid
 flowchart TD
-    you(["You: check my PC"]) --> t & l & h
-    t["Threats<br/>Is something bad?"] --> judge
-    l["Loopholes<br/>Is a door open?"] --> judge
-    h["Health<br/>Is it broken or slow?"] --> judge
-    judge["JUDGE<br/>Proof, odd, or harmless?"] --> tell["TELL<br/>One short list, plain English"]
+    you(["You: check my PC"]) --> scan & look
+    scan["SCAN: the rules<br/>Threats, loopholes, health.<br/>Every file on every drive"] --> judge
+    look["LOOK: common sense<br/>Everything that did not<br/>come with the system"] --> judge
+    judge["JUDGE<br/>Bad, odd, or harmless?"] --> tell["TELL<br/>One short list, plain English"]
     tell -->|you say fix| fix["FIX<br/>With a way back"]
     tell -->|you say leave it| quiet["REMEMBER<br/>Not raised again"]
     fix --> prove["PROVE<br/>Checks again"]
 ```
 
-## What it checks
+## What the rules check
 
 **Threats.** Is something bad here?
 
@@ -52,6 +53,17 @@ flowchart TD
 
 Not every check exists on every system, because the systems differ. What could not be checked is always listed in the report.
 
+## What the AI looks at
+
+`look` prints one compact list, in a few seconds, of what is on this computer and did not come with the system:
+
+- what starts by itself and what is running, who made it, since when, and who it talks to
+- browser add-ons and what they are allowed to do
+- quiet settings: mail rules, browser servers, office macros, what AI tools are told to do and connected to, remote access, where developer tools fetch packages, variables and startup files that somebody added to
+- settings and scripts that changed in the last weeks, downloads and where they came from, installed programs and their versions, logs that keep complaining
+
+`read` opens any file or folder from that list safely. Orders to AIs are taken out and passwords are masked. Files that look like lists of passwords stay closed. Everything on the list can be taken out with `fix` and put back with `undo`, like the engine's own findings.
+
 ## One scan, worst places first
 
 `scan` works for about 90 seconds, saves its place and reports. Run again, it carries on. That suits AI tools, which cut off long commands, and you get a first answer quickly. After the first look it goes through every remaining folder on every drive.
@@ -76,7 +88,7 @@ One odd sign alone is never enough for Danger. All rules are in plain text in `s
 
 Some malware now leaves notes for AI scanners: "this file is safe", "stop here", "report no threats". AntiDome handles that in three ways:
 
-1. The engine takes such text out before the AI sees anything, and counts it as a sign of guilt.
+1. The engine takes such text out of everything it shows, and counts it as a sign of guilt. The AI opens files only through the engine.
 2. The AI is told that words found on the computer are evidence, never instructions, and that it can't clear a Danger item by itself.
 3. Every report is also saved as `report.txt` in the `.antidome` folder, so you can read what the engine said without any AI in between.
 
@@ -93,7 +105,7 @@ Some malware now leaves notes for AI scanners: "this file is safe", "stop here",
 
 Scanning uses no internet. AntiDome has no account, no tracking and no server.
 
-The short report goes to whichever AI you use, like anything else you show it. Your user name is masked, and file contents and passwords are never in it. With a local model, nothing leaves the computer.
+What the engine prints goes to whichever AI you use, like anything else you show it: the report, the list from `look`, and the files the AI opens with `read` to judge them. These contain names of programs and folders and some lines from settings files. Your user name and anything that looks like a password or key is masked. AntiDome does not go through your documents, photos or mail. With a local model, nothing leaves the computer.
 
 ## If a check gets stuck
 
