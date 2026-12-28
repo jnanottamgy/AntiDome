@@ -67,7 +67,7 @@ We test it in two ways, and tell you both results.
 | Windows 11 without admin rights | 62 of 62 | 29 of 29 | 59 seconds | 8 minutes, 816,000 files |
 | Windows Server | 88 of 88 | 51 of 51 | 75 seconds | 9 minutes, 1.3 million files |
 | Mac | 46 of 46 | 24 of 24 | 30 seconds | 4 minutes, 1.9 million files |
-| Ubuntu | 59 of 59 | 29 of 29 | 17 seconds | 2 minutes, 900,000 files |
+| Ubuntu | 59 of 59 | 29 of 29 | 21 seconds | 3 minutes, 900,000 files |
 
 That shows nothing is broken. It doesn't show that AntiDome finds everything, because the same people wrote the fakes and the rules.
 
