@@ -3,9 +3,12 @@
 
 # ---------------------------------------------------------------- reading names and commands
 
-$Signs = @(Read-List 'signs.tsv' | Where-Object { $_[2] -ne 'u' } | ForEach-Object { @{ g = $_[0]; p = [int]$_[1]; rx = New-Object regex $_[3], 'Compiled'; t = $_[4] } })
-$RealNames = New-Object 'Collections.Generic.HashSet[string]'; $FakeNames = New-Object 'Collections.Generic.HashSet[string]'
-foreach ($r in Read-List 'names.tsv') { if ($r[0] -eq 'real') { [void]$RealNames.Add($r[1]) } else { [void]$FakeNames.Add($r[1]) } }
+# Read once per scan. The other commands don't need them, and start faster without.
+function Import-Rules {
+    $script:Signs = @(Read-List 'signs.tsv' | Where-Object { $_[2] -ne 'u' } | ForEach-Object { @{ g = $_[0]; p = [int]$_[1]; rx = New-Object regex $_[3], 'Compiled'; t = $_[4] } })
+    $script:RealNames = New-Object 'Collections.Generic.HashSet[string]'; $script:FakeNames = New-Object 'Collections.Generic.HashSet[string]'
+    foreach ($r in Read-List 'names.tsv') { if ($r[0] -eq 'real') { [void]$RealNames.Add($r[1]) } else { [void]$FakeNames.Add($r[1]) } }
+}
 
 $Programs = '^(exe|dll|sys|scr|com|pif|cpl|ocx|msi)$'
 $Scripts = '^(ps1|vbs|vbe|js|jse|wsf|hta|bat|cmd|lnk|jar|chm|url|xll|wll)$'
@@ -13,13 +16,14 @@ $Tools = '^(cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|msiexec|
 $Disguise = '(?i)\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|bmp|txt|rtf|csv|mp[34]|avi|mkv|mov|zip|rar|7z|html?)[ ._]*\.(exe|scr|com|pif|cpl|msi|bat|cmd|vbs|vbe|jse?|wsf|hta|ps1|jar)$'
 $HiddenChars = '[\u200B-\u200F\u202A-\u202E\u2060-\u2069]| {5,}\.\w+$'
 $OddPlaces = '(?i)^[a-z]:\\(perflogs|recovery)(\\|$)|\\windows\\(fonts|debug|help|media|tasks|web|cursors|tracing)(\\|$)|\\windows\\temp$|^[a-z]:\\programdata$|\\users\\public(\\(music|pictures|videos|documents|libraries))?$|\\appdata\\(roaming|local|locallow)$|\\users\\[^\\]+\\(music|pictures|videos|links|contacts|searches|favorites|saved games)(\\|$)|\\start menu\\programs\\startup$'
-$Locked = '(?i)^(' + (@($Win, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432) | Where-Object { $_ } | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) }) -join '|' + ')\\'
+$Locked = '(?i)^(' + ((@($Win, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432) | Where-Object { $_ } | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\\'
 
 # Can any program write here, or does it take admin rights?
 function Test-Open([string]$Path) { $Path -match '^[a-zA-Z]:\\' -and ($Path -notmatch $Locked -or $Path -match '(?i)\\windows\\(temp|tasks|tracing|debug)\\') }
 function Test-InWindows([string]$Path) { $Path -like "$Win\*" -or $Path -match '(?i)^[a-z]:\\(windows\.old|\$windows\.~\w+|\$winreagent)\\|\\windows defender\\|\\windowsapps\\microsoft\.|\\containers\\' }
 
 function Get-CommandSigns([string]$Line) {
+    if (-not $Line) { return }
     $low = $Line.ToLowerInvariant() -replace '["''^`]', ''
     foreach ($s in $Signs) { if ($s.rx.IsMatch($low)) { @{ g = $s.g; p = $s.p; t = $s.t } } }
     if (Test-AiTalk $Line) { @{ g = 'ai'; p = 60; t = 'contains text that tries to give orders to AI scanners' } }
@@ -64,6 +68,18 @@ function Read-Command([string]$Line) {
     @{ exe = $exe; rest = [string]$rest; file = $file; tool = $tool }
 }
 
+# Where does a shortcut lead? Windows has a part for this, but malware can swap that part, so there is a plain way too.
+function Read-Shortcut([string]$Path) {
+    try { $l = (New-Object -ComObject WScript.Shell -ErrorAction Stop).CreateShortcut($Path); if ($l.TargetPath) { return @{ target = [string]$l.TargetPath; args = [string]$l.Arguments } } } catch { }
+    try {
+        $text = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($Path)) + ' ' + [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($Path), 1, [int]([IO.FileInfo]$Path).Length - 1)
+        $target = if ($text -match '(?i)[a-z]:\\[\x20-\x7e]+?\.(exe|com|bat|cmd|scr|hta|vbs|js|ps1)') { $Matches[0] } else { '' }
+        $rest = ([regex]::Matches($text, '[\x20-\x7e]{6,}') | ForEach-Object { $_.Value }) -join ' '; if ($target) { $rest = $rest.Replace($target, ' ') }
+        return @{ target = $target; args = $rest }
+    }
+    catch { @{ target = ''; args = '' } }
+}
+
 # ---------------------------------------------------------------- what starts by itself
 
 $Started = @{}
@@ -72,7 +88,10 @@ function Add-Start([string]$Say, [string]$Line, [hashtable]$Do, [int]$Points = 0
     if (-not $Line -or -not $Line.Trim()) { return }
     $cmd = Read-Command $Line; $found = @(Get-CommandSigns $Line)
     $plain = Expand-Command $Line; if ($plain) { $found += @(Get-CommandSigns $plain) }
+    # A risky command is one thing. A risky command that comes back after every restart is another.
+    if (@($found | Where-Object { $_.p -ge 40 -and $_.g -ne 'place' })) { $found += @{ g = 'start'; p = 30; t = 'runs again and again by itself' } }
     if ($Points) { $found += @{ g = $Group; p = $Points; t = $Text } }
+    if ($found -and $cmd.file -and (Test-InWindows $cmd.file)) { $cmd.file = $null }   # a Windows tool is not to blame for what it was told to do. The command is
     $key = if ($cmd.file -and $cmd.file -match '^[a-zA-Z]:\\') { $cmd.file } elseif ($found) { "command: $Line" } else { return }
     if (-not $Started.ContainsKey($key)) { $Started[$key] = @{ signs = @(); links = @() } }
     $Started[$key].signs += $found; $Started[$key].links += @{ say = $Say; line = $Line; do = $Do }
@@ -91,12 +110,11 @@ function Find-Startup {
     foreach ($n in 'Load', 'Run') { Add-Start 'starts every time you log in, from a very old setting' (Get-Reg 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\Windows' $n) @{ type = 'reg-remove'; key = 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\Windows'; name = $n } 40 'uses a startup setting that nothing modern uses' }
 
     # Startup folders
-    $shell = New-Object -ComObject WScript.Shell
     foreach ($d in [Environment]::GetFolderPath('Startup'), [Environment]::GetFolderPath('CommonStartup')) {
         if (-not $d) { continue }
         foreach ($f in @(Get-ChildItem -LiteralPath $d -File -Force | Where-Object { $_.Name -ne 'desktop.ini' })) {
             if ($off["HKCU|StartupFolder|$($f.Name)"] -or $off["HKLM|StartupFolder|$($f.Name)"]) { continue }
-            $line = if ($f.Extension -eq '.lnk') { $l = $shell.CreateShortcut($f.FullName); "`"$($l.TargetPath)`" $($l.Arguments)" } else { "`"$($f.FullName)`"" }
+            $line = if ($f.Extension -eq '.lnk') { $l = Read-Shortcut $f.FullName; "`"$($l.target)`" $($l.args)" } else { "`"$($f.FullName)`"" }
             Add-Start 'starts every time you log in (Startup folder)' $line @{ type = 'quarantine'; path = $f.FullName }
         }
     }
@@ -180,8 +198,8 @@ function Find-Startup {
         }
         elseif ($isFile) {
             $sig = Get-Signature $key; $ok = $sig.status -in 'Valid', 'unknown'
-            if ($sig.windows -and (Test-Open $key)) { Add-Sign $key 'trick' 50 'is a Windows tool copied out of the Windows folder' }
-            if (Test-Open $key) { if ($ok -and -not $x.signs -and -not $sig.windows) { continue }; Add-Sign $key 'start' 25 'starts by itself from a folder any program can write to' }
+            if ($sig.windows -and (Test-Open $key) -and -not (Test-InWindows $key)) { Add-Sign $key 'trick' 50 'is a Windows tool copied out of the Windows folder' }
+            if (Test-Open $key) { if ($ok -and -not $x.signs -and (-not $sig.windows -or (Test-InWindows $key))) { continue }; Add-Sign $key 'start' 25 'starts by itself from a folder any program can write to' }
             elseif (-not $ok -and (Test-InWindows $key) -and $key -match $Programs.Replace('^', '\.')) { Add-Sign $key 'place' 30 'sits inside the Windows folder but is not signed by anyone' }
             elseif (-not $x.signs) { continue }
             foreach ($g in Get-NameSigns $key) { Add-Sign $key $g.g $g.p $g.t }
@@ -198,7 +216,7 @@ function Find-Startup {
 function Get-ScriptSigns([string]$Path) {
     try {
         $f = New-Object IO.FileInfo $Path; if (-not $f.Exists -or [int]$f.Attributes -band 0x441000) { return }
-        if ($f.Extension -eq '.lnk') { $l = (New-Object -ComObject WScript.Shell).CreateShortcut($Path); $text = "$($l.TargetPath) $($l.Arguments)" }
+        if ($f.Extension -eq '.lnk') { $l = Read-Shortcut $Path; $text = "$($l.target) $($l.args)" }
         else { $s = $f.Open('Open', 'Read', 'ReadWrite, Delete'); $b = New-Object byte[] ([Math]::Min(65536, $f.Length)); $n = $s.Read($b, 0, $b.Length); $s.Close(); $text = [Text.Encoding]::UTF8.GetString($b, 0, $n) -replace "`0", '' }
     }
     catch { return }
@@ -236,7 +254,7 @@ function Find-Running {
     Update-Signatures @($running.Keys)
     foreach ($path in $running.Keys) {
         $sig = Get-Signature $path; $names = @(Get-NameSigns $path)
-        if ($sig.windows -and (Test-Open $path) -and $path -notmatch '(?i)\\windowsapps\\|\\windows defender\\') { Add-Sign $path 'trick' 50 'is a Windows tool copied out of the Windows folder' }
+        if ($sig.windows -and (Test-Open $path) -and -not (Test-InWindows $path) -and $path -notmatch '(?i)\\windowsapps\\') { Add-Sign $path 'trick' 50 'is a Windows tool copied out of the Windows folder' }
         elseif ($sig.status -in 'Valid', 'unknown' -and -not $names) { continue }
         if (-not $names -and -not (Test-Open $path)) { continue }
         foreach ($g in $names) { Add-Sign $path $g.g $g.p $g.t }
@@ -285,12 +303,11 @@ function Find-Browser {
         }
     }
     # Shortcuts that open the browser on someone else's page or with an unlisted extension
-    $shell = New-Object -ComObject WScript.Shell
     foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory'), "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar", [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('CommonPrograms')) {
         if (-not $d) { continue }
         foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter *.lnk -File)) {
-            $l = $shell.CreateShortcut($f.FullName)
-            if ($l.TargetPath -match '(?i)\\(chrome|msedge|brave|firefox|opera|vivaldi|launcher)\.exe$' -and $l.Arguments -match '(?i)--load-extension|--proxy-|(?<!--app=)(?<!=)\bhttps?://') { Add-Finding "shortcut:$($f.FullName)" 'Suspicious' 'A browser shortcut has been tampered with' "$($f.Name) -> $($l.Arguments)" @('it opens the browser on a page, or with an add-on, that you did not choose') 'quarantine the shortcut. Can be undone. Make a new one from the Start menu' @(@{ type = 'quarantine'; path = $f.FullName }) }
+            $l = Read-Shortcut $f.FullName
+            if ($l.target -match '(?i)\\(chrome|msedge|brave|firefox|opera|vivaldi|launcher)\.exe$' -and $l.args -match '(?i)--load-extension|--proxy-|(?<!--app=)(?<!=)\bhttps?://') { Add-Finding "shortcut:$($f.FullName)" 'Suspicious' 'A browser shortcut has been tampered with' "$($f.Name) -> $($l.args)" @('it opens the browser on a page, or with an add-on, that you did not choose') 'quarantine the shortcut. Can be undone. Make a new one from the Start menu' @(@{ type = 'quarantine'; path = $f.FullName }) }
         }
     }
     $pushy = @($pushy | Select-Object -Unique | Where-Object { $_ -notmatch '(^|\.)(google|youtube|whatsapp|facebook|messenger|instagram|x|twitter|linkedin|slack|microsoft|office|outlook|live|teams|discord|telegram|reddit|github|zoom|notion|spotify)\.(com|org|us|so)$' })
@@ -542,12 +559,12 @@ function Invoke-Judge {
         }
         $rating = Get-Rating $signs; $has = @{}; foreach ($g in $signs) { $has[$g.g] = $true }
         $starts = @($it.links | Where-Object { $_.say -ne 'running right now' }); $runs = @($it.links | Where-Object { $_.say -eq 'running right now' })
-        $title = if ($has.proof) { 'Malware' } elseif ($has.name) { 'Fake Windows program' } elseif ($has.disguise) { 'Program disguised as something else' } elseif ($has.miner) { 'Cryptocurrency miner' } elseif ($has.disarm) { 'Something that attacks the antivirus' } elseif ($has.ai) { 'File that tries to give orders to AI scanners' } elseif (-not $isFile -or $has.download -or $has.trick -or $has.hidden) { 'Suspicious command or script' } elseif ($has.place) { 'Program hiding in an odd place' } else { 'Unknown program' }
+        $title = if ($has.proof) { 'Malware' } elseif ($has.name) { 'Fake Windows program' } elseif ($has.disguise) { 'Program disguised as something else' } elseif ($has.miner) { 'Cryptocurrency miner' } elseif ($has.disarm) { 'Something that attacks the antivirus' } elseif ($has.ai) { 'File that tries to give orders to AI scanners' } elseif (-not $isFile -or $has.download -or $has.trick -or $has.hidden) { if ($isFile -and $key -match '\.(exe|dll|sys|com|scr)$') { 'Suspicious program' } else { 'Suspicious command or script' } } elseif ($has.place) { 'Program hiding in an odd place' } else { 'Unknown program' }
         if ($starts) { $title += ' that starts by itself' } elseif ($runs) { $title += ', running right now' }
         $do = @($runs | ForEach-Object { $_.do }) + @($starts | ForEach-Object { $_.do } | Where-Object { $_.type -ne 'none' }); $inWindows = $isFile -and $key -like "$Win\*" -and -not (Test-Open $key)
         if ($isFile -and -not $inWindows -and [IO.File]::Exists($key)) { $do += @{ type = 'quarantine'; path = $key } }
         $how = if ($inWindows) { 'it sits inside the Windows folder, so let the antivirus take it out: Windows Security, Virus and threat protection, Scan options, Microsoft Defender Antivirus (offline scan)' } else { (@($(if ($runs) { 'stop it' }), $(if ($starts) { 'remove what starts it' }), $(if ($isFile) { 'quarantine the file' })) | Where-Object { $_ }) -join ', ' }
-        if (-not $inWindows) { $how += '. Can be undone' }
+        if (-not $how) { $how = 'look into it by hand' } elseif ($how -eq 'stop it') { $how += '. It could be started again, so find out where it came from' } elseif (-not $inWindows) { $how += '. Can be undone' }
         $why = @($signs | Sort-Object { - $_.p } | ForEach-Object { $_.t }) + @($starts | ForEach-Object { $_.say })
         $more.links = @($it.links | ForEach-Object { @{ say = $_.say; line = $_.line } })
         Add-Finding $key $rating $title ($key -replace '^command: ', '') $why $how $do $more

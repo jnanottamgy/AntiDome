@@ -265,6 +265,14 @@ $Steps = @(
 )
 $FirstLook = 14
 
+# On a sick PC, parts of Windows can hang for ever. If one check gets stuck, a second thread ends this run,
+# and the next run skips that check and says so.
+$TryingFile = Join-Path $StateDir 'trying'
+$ScanDone = New-Object Threading.ManualResetEvent $false   # wakes that thread up when all is well. Otherwise Windows PowerShell waits for it before it closes
+function Start-Watchdog([int]$After) {
+    $w = [PowerShell]::Create(); [void]$w.AddScript({ param($ms, $file, $done) if ($done.WaitOne($ms)) { return }; $step = try { [IO.File]::ReadAllText($file) } catch { '' }; if ($step) { [Console]::Out.WriteLine("AntiDome got stuck on '$step' and stopped. Nothing was changed. Run scan again: it will skip that check and carry on."); [Console]::Out.Flush(); [Environment]::Exit(5) } }).AddArgument($After * 1000).AddArgument($TryingFile).AddArgument($ScanDone); [void]$w.BeginInvoke()
+}
+
 function Start-Scan {
     if (-not $Fresh -and $State.step -ge $Steps.Count -and (Now) - $State.finished -lt 3600) { return }
     if ($Fresh -or -not $State.started -or $State.step -ge $Steps.Count) {
@@ -272,18 +280,25 @@ function Start-Scan {
         if (-not $State.started) { $State.before = $null }
         $State.findings = @{}; $State.suspects = @{}; $State.good = @(); $State.gaps = @{}; $State.step = 0; $State.files = 0; $State.programs = 0; $State.bytes = 0; $State.queue = @(); $State.started = Now; $State.machine = Get-Machine; $State.finished = 0; $State.checked = @{}
     }
-    $State.admin = $IsAdmin
+    $State.admin = $IsAdmin; Import-Rules
+    if ([IO.File]::Exists($TryingFile)) {
+        $stuck = [IO.File]::ReadAllText($TryingFile); [IO.File]::Delete($TryingFile)
+        if ($State.step -lt $Steps.Count -and $Steps[$State.step].say -eq $stuck) { Add-Gap $stuck 'this check got stuck on this PC and was skipped'; $State.step++ }
+    }
+    Start-Watchdog ($Seconds + 45)
+    if ($env:ANTIDOME_DEBUG) { [Console]::Error.WriteLine(('[start] {0:n1}s' -f $Clock.Elapsed.TotalSeconds)) }
+    $PSDefaultParameterValues['*:ErrorAction'] = 'SilentlyContinue'   # one missing part of Windows must not end a whole check
     while ($State.step -lt $Steps.Count -and (Left) -gt 8) {
-        $step = $Steps[$State.step]; $Error.Clear(); $began = $Clock.Elapsed.TotalSeconds; $done = $true
-        try { $ErrorActionPreference = 'SilentlyContinue'; $answer = & $step.run; if ($step.again) { $done = [bool]($answer | Select-Object -Last 1) } }
+        $step = $Steps[$State.step]; Save-State; [IO.File]::WriteAllText($TryingFile, $step.say); $Error.Clear(); $began = $Clock.Elapsed.TotalSeconds; $done = $true
+        try { $ErrorActionPreference = 'SilentlyContinue'; $answer = & $step.run; if ($step.again) { $done = [bool]($answer | Select-Object -Last 1) }; Invoke-Judge }
         catch { Add-Gap $step.say "this check failed: $(Format-Text $_.Exception.Message 100)" }
         finally { $ErrorActionPreference = 'Stop' }
-        if ($env:ANTIDOME_DEBUG) { [Console]::Error.WriteLine('[{0}] {1:n1}s' -f $step.say, ($Clock.Elapsed.TotalSeconds - $began)); foreach ($e in $Error) { [Console]::Error.WriteLine("    $($e.Exception.Message.Trim()) @ $($e.InvocationInfo.ScriptName | Split-Path -Leaf):$($e.InvocationInfo.ScriptLineNumber)") } }
-        if ($done) { $State.step++ }
-        Invoke-Judge
+        if ($env:ANTIDOME_DEBUG) { [Console]::Error.WriteLine(('[{0}] {1:n1}s, now at {2:n1}s' -f $step.say, ($Clock.Elapsed.TotalSeconds - $began), $Clock.Elapsed.TotalSeconds)); foreach ($e in @($Error | Where-Object { "$_" -notmatch 'does not exist|No events were found|No MSFT_|not an event log|No matching|Could not open the alternate' })) { [Console]::Error.WriteLine("    $($e.Exception.Message.Trim()) @ $($e.InvocationInfo.ScriptName | Split-Path -Leaf):$($e.InvocationInfo.ScriptLineNumber)") } }
+        [IO.File]::Delete($TryingFile); if ($done) { $State.step++ }
         if ($State.step -ge $FirstLook -and -not $State.first) { $State.first = Now; break }
         if (-not $done) { break }
     }
+    $PSDefaultParameterValues.Remove('*:ErrorAction')
     if ($State.step -ge $Steps.Count -and -not $State.finished) { $State.finished = Now }
     Save-Seen
 }
@@ -313,7 +328,8 @@ function Write-Report {
             if ($f.why) { "    why:  $((@($f.why) | Select-Object -First 5) -join '; ')" }
             "    fix:  $($f.how)"
         }
-        if ($these.Count -gt $max[$rating]) { "    and $($these.Count - $max[$rating]) more like these. They appear as you deal with the ones above." }
+        if ($rating -in 'Danger', 'Suspicious') { foreach ($f in ($these | Select-Object -Skip $max[$rating])) { "[$($f.n)] $($f.title)$(if ($f.what) { ': ' + (Quote $f.what 90) })" } }   # these are always listed, however many there are
+        elseif ($these.Count -gt $max[$rating]) { "    and $($these.Count - $max[$rating]) more like these. They appear as you deal with the ones above." }
     }
     if ($State.good) { ''; "GOOD: $($State.good -join '; ')" }
     if ($State.gaps.Count) { ''; 'NOT CHECKED (never call these clean)'; foreach ($g in ($State.gaps.GetEnumerator() | Sort-Object Key)) { "- $($g.Key): $($g.Value)" }; if (-not $IsAdmin) { '  "scan --admin" covers what needs admin rights. Windows will ask the user to agree.' } }
@@ -329,6 +345,7 @@ try {
             if ($AskAdmin -and -not $IsAdmin) { Save-State; $Lock.Close(); Invoke-Elevated "scan --seconds $Seconds$(if ($Fresh) { ' --fresh' })"; break }
             Start-Scan; Save-State
             $report = @(Write-Report); [IO.File]::WriteAllLines((Join-Path $StateDir 'report.txt'), [string[]]$report, (New-Object Text.UTF8Encoding $false)); $report
+            if ($env:ANTIDOME_DEBUG) { [Console]::Error.WriteLine(('[end] {0:n1}s' -f $Clock.Elapsed.TotalSeconds)) }
         }
         default {
             $entry = $State.findings.GetEnumerator() | Where-Object { $_.Value.n -eq $Item } | Select-Object -First 1
@@ -341,4 +358,4 @@ try {
         }
     }
 }
-finally { try { $Lock.Close() } catch { } }
+finally { [void]$ScanDone.Set(); try { $Lock.Close() } catch { } }
