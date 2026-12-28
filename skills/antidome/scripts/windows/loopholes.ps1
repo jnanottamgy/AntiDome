@@ -155,7 +155,7 @@ function Test-WaysIn {
 # ---------------------------------------------------------------- internet settings
 
 $Guarded = '(?i)(microsoft|windowsupdate|windows|bing|live|office|google|gstatic|youtube|facebook|instagram|whatsapp|apple|icloud|paypal|amazon|bank|virustotal|malwarebytes|kaspersky|avast|avg|bitdefender|eset|norton|mcafee|sophos|avira|trendmicro|f-secure|drweb)[a-z0-9-]*\.'
-$KnownDns = '^(1\.1\.1\.[123]|1\.0\.0\.[123]|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.(9|10|11)|149\.112\.112\.\d+|208\.67\.2(22|20)\.\d+|94\.140\.1[45]\.\d+|76\.76\.(2|10)\.\d+|185\.228\.16[89]\.\d+|64\.6\.6[45]\.6|4\.2\.2\.[1-6]|156\.154\.7[01]\.\d+|194\.242\.2\.\d+|45\.90\.(28|30)\.\d+)$'
+$KnownDns = '^(168\.63\.129\.16|1\.1\.1\.[123]|1\.0\.0\.[123]|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.(9|10|11)|149\.112\.112\.\d+|208\.67\.2(22|20)\.\d+|94\.140\.1[45]\.\d+|76\.76\.(2|10)\.\d+|185\.228\.16[89]\.\d+|64\.6\.6[45]\.6|4\.2\.2\.[1-6]|156\.154\.7[01]\.\d+|194\.242\.2\.\d+|45\.90\.(28|30)\.\d+)$'
 
 function Test-Internet {
     Use NetTCPIP

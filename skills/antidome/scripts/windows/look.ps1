@@ -4,7 +4,7 @@
 $One = [string][char]1   # stands between the parts of a line. Each part is cleaned alone, so one bad sentence doesn't hide where it was found
 $Secret = '(?i)((?:password|(?<!no)passwd|passphrase|passwort|secret|token|api[_-]?key|private[_-]?key|credential|haslo|contrase.a|pwd|\bpin)[a-z0-9_-]*["'']?\s*[:=]\s*["'']?)(?!(?:true|false|null|none|yes|no|0|1)\b)[^"''\s,;&<>|]+'
 $KeyShapes = '\b(?:gh[pousr]_|github_pat_|glpat-|sk[-_](?:live|test|ant|proj|or)[-_]|[rp]k_(?:live|test)_|whsec_|npm_|pypi-|hf_|xox[abeprs]-|AKIA|ASIA|AIza|dop_v1_|shpat_|eyJ[\w-]{8,}\.eyJ)[\w.-]{8,}'   # keys that give themselves away by how they begin
-function Hide-Secrets([string]$Text) { [regex]::Replace([regex]::Replace([regex]::Replace($Text, $KeyShapes, '[secret]'), '(://[^/\s:@"'']*:)[^@/\s"'']+@', '$1[secret]@'), $Secret, '$1[secret]') }
+function Hide-Secrets([string]$Text) { [regex]::Replace([regex]::Replace([regex]::Replace([regex]::Replace($Text, $KeyShapes, '[secret]'), '("auth"\s*:\s*")[A-Za-z0-9+/=]{12,}', '$1[secret]'), '(://[^/\s:@"'']*:)[^@/\s"'']+@', '$1[secret]@'), $Secret, '$1[secret]') }
 function Format-Line([string]$Text, [int]$Max = 190) {
     $line = ''; $first = $true
     foreach ($p in $Text.Split([char]1)) {
@@ -68,7 +68,7 @@ function Write-Look {
     Write-Part 'BROWSER ADD-ONS' @($State.addons | Sort-Object -Unique) 25 150
     Write-Part 'QUIET SETTINGS' @(Get-QuietSettings) 30 480
     $new = @($State.fresh | ForEach-Object { ($_ -split '\|', 3)[2] } | Where-Object { $_ -and -not $AlreadySaid[$_] -and [IO.File]::Exists($_) } | Select-Object -First 25)
-    Write-Part 'OTHER SETTINGS AND SCRIPTS CHANGED IN THE LAST 45 DAYS' @($new | ForEach-Object { $t = Get-Telling $_ 4; "$(Get-Date1 $_) $_$(if ($t) { ":$One$t" })" }) 25 280
+    Write-Part 'OTHER SETTINGS AND SCRIPTS CHANGED IN THE LAST 45 DAYS' @($new | ForEach-Object { $t = Get-Telling $_ 4; "$(Get-Date1 $_) $_$(if ($t) { ":$One$t" })" }) 20 230
 
     # Things that arrived: programs, web pages, archives, folders. Windows remembers where from
     $places = @("$u\Downloads", [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory')) | Where-Object { $_ -and [IO.Directory]::Exists($_) } | Select-Object -Unique

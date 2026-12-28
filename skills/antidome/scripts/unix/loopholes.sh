@@ -143,7 +143,7 @@ test_ways_in() {
 
 GUARDED='(microsoft|windowsupdate|bing|live|office|google|gstatic|youtube|facebook|instagram|whatsapp|apple|icloud|paypal|amazon|bank|virustotal|malwarebytes|kaspersky|avast|bitdefender|eset|norton|mcafee|sophos|avira|trendmicro)[a-z0-9-]*\.'
 PROTECTORS='update|virustotal|malwarebytes|kaspersky|avast|bitdefender|eset|norton|mcafee|sophos|avira|trendmicro'
-KNOWN_DNS='^(1\.1\.1\.[123]|1\.0\.0\.[123]|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.(9|10|11)|149\.112\.112\.[0-9]+|208\.67\.2(22|20)\.[0-9]+|94\.140\.1[45]\.[0-9]+|76\.76\.(2|10)\.[0-9]+|185\.228\.16[89]\.[0-9]+|100\.100\.100\.100|45\.90\.(28|30)\.[0-9]+|169\.254\..*|10\..*|192\.168\..*|172\.(1[6-9]|2[0-9]|3[01])\..*|127\..*|::1|fe80.*|f[cd].*|2606:4700.*|2001:4860.*|2620:fe.*)$'
+KNOWN_DNS='^(168\.63\.129\.16|1\.1\.1\.[123]|1\.0\.0\.[123]|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.(9|10|11)|149\.112\.112\.[0-9]+|208\.67\.2(22|20)\.[0-9]+|94\.140\.1[45]\.[0-9]+|76\.76\.(2|10)\.[0-9]+|185\.228\.16[89]\.[0-9]+|100\.100\.100\.100|45\.90\.(28|30)\.[0-9]+|169\.254\..*|10\..*|192\.168\..*|172\.(1[6-9]|2[0-9]|3[01])\..*|127\..*|::1|fe80.*|f[cd].*|2606:4700.*|2001:4860.*|2620:fe.*)$'
 
 test_internet() {
   # Keys and passwords that lie around in plain files

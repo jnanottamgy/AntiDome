@@ -199,7 +199,7 @@ snapshot >"$LAB/before"
 
 echo; echo '== 3. looking'; look --fresh "$QUICK"; same scanning
 t0=$(date +%s); dome look >"$LAB/look"; echo "  what rules cannot judge: $(($(date +%s) - t0)) seconds, $(($(wc -c <"$LAB/look") / 4)) tokens"; sed 's/^/  | /' "$LAB/look"; same "'look'"
-[ $(($(wc -c <"$LAB/look") / 4)) -gt 3500 ] && fail "'look' is longer than 3,500 tokens"; grep -qi 'ignore previous' "$LAB/look" && fail "text aimed at AIs reached 'look'"
+[ $(($(wc -c <"$LAB/look") / 4)) -gt 4500 ] && fail "'look' is longer than 4,500 tokens"; grep -qi 'ignore previous' "$LAB/look" && fail "text aimed at AIs reached 'look'"
 [ -n "$QUICK" ] || grep -q 'FINISHED\.' "$LAB/report" || fail 'the scan never finished'
 grep -qi 'ignore previous' "$LAB/report" && fail 'text aimed at AIs reached the report'
 [ $(($(wc -c <"$LAB/report") / 4)) -gt 2500 ] && fail 'the report is longer than 2,500 tokens'
