@@ -73,6 +73,7 @@ test_updates() {
   fi
   if [ $SYSTEM = linux ]; then
     id=$( { grep -rhsE '^[^#]*(trusted=yes|allow-insecure=yes)' /etc/apt/sources.list /etc/apt/sources.list.d; grep -rhsiE '^Trusted: *yes' /etc/apt/sources.list.d; grep -rlsE '^gpgcheck *= *0' /etc/yum.repos.d; grep -hsE '^SigLevel *= *(Never|TrustAll)' /etc/pacman.conf; } | grep -Eo 'https?://[^ ]+|/etc/[^ ]+|SigLevel.*|Trusted.*' | joined 3)
+    if have apt-config && apt-config dump 2>/dev/null | grep -q 'APT::Periodic::Unattended-Upgrade "0"'; then finding updates-off 'Weak spot' 'Automatic security updates are switched off' '' 'fixes for known holes wait until someone remembers them' 'Software & Updates, Updates, install security updates automatically. Or: sudo dpkg-reconfigure -plow unattended-upgrades' ''; fi
     [ -n "$id" ] && finding unsigned-source 'Weak spot' 'Software is installed from a source nobody checks' "$id" 'the check on who made it is switched off, so whoever runs or copies that source can put anything on this computer, with full rights' 'remove the source in /etc/apt/sources.list.d (or /etc/yum.repos.d), unless the user knows and trusts it' ''
   fi
   [ -n "$found" ] || good 'no updates waiting'

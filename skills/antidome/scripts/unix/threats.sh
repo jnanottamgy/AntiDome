@@ -35,6 +35,8 @@ script_signs() {
   [ -r "$1" ] || return
   head -c 65536 "$1" 2>/dev/null | LC_ALL=C tr -d '\000' | LC_ALL=C grep -Ev '^[[:space:]]*(#|//)' | LC_ALL=C grep -Eiv "$KNOWN_INSTALLERS" | cut -c1-4000 | head -600 >"$WORK/script"
   { cat "$WORK/script"; unscramble "$(LC_ALL=C grep -Ei 'base64|atob' "$WORK/script" | head -20)"; } | command_signs
+  # Copying a crypto address and pasting somebody else's: reads the clipboard and knows a wallet
+  LC_ALL=C grep -Eiq 'xclip|xsel|wl-paste|pbpaste|pyperclip|get-clipboard|clipboard\.(paste|readtext)' "$WORK/script" && LC_ALL=C grep -Eq '(^|[^A-Za-z0-9])(bc1[a-z0-9]{20,}|0x[A-Fa-f0-9?]{40}|4[0-9AB][A-Za-z0-9]{90,}|bc1\*)' "$WORK/script" && printf 'steal\t80\tswaps the address when you copy one to pay with crypto\n'
   [ "$(LC_ALL=C grep -Eio '\.npmrc|\.ssh/|\.aws/|\.git-credentials|gh/hosts\.yml|\.docker/config|login data|wallet\.dat|key4\.db|logins\.json|\.kube/config|login\.keychain|local state' "$WORK/script" | lower | sort -u | wc -l)" -ge 3 ] && printf 'steal\t70\tlooks through the places where passwords, keys and wallets are kept\n'
 }
 # ~/.config/thing is normal. ~/.config/thing/.other is a choice somebody made. Folders that developer tools make are left out.
@@ -48,7 +50,7 @@ claims_system() { printf '%s' "${1##*/}" | lower | LC_ALL=C grep -Eq "$SYSTEM_NA
 # Which of these files (one per line) belong to no installed package? Says nothing on systems without a package list.
 short() { sed 's#^/usr/\(bin\|sbin\|lib\|lib64\)/#/\1/#'; }
 unowned() {
-  if [ ! -e "$WORK/owned" ]; then { if have dpkg-query; then cat /var/lib/dpkg/info/*.list; elif have rpm; then rpm -qla; elif have pacman; then pacman -Qlq; fi; } 2>/dev/null | short | LC_ALL=C sort -u >"$WORK/owned"; fi
+  if [ ! -e "$WORK/owned" ]; then { if have dpkg-query; then cat /var/lib/dpkg/info/*.list; elif have rpm; then rpm -qla; elif have pacman; then pacman -Qlq; fi; have dpkg-divert && dpkg-divert --list | sed 's/.*diversion of \(.*\) to .*/\1/'; } 2>/dev/null | short | LC_ALL=C sort -u >"$WORK/owned"; fi
   if [ -s "$WORK/owned" ]; then short | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$WORK/owned" | while IFS= read -r p; do if [ -e "/usr$p" ]; then echo "/usr$p"; else echo "$p"; fi; done; else cat >/dev/null; fi
 }
 name_signs() {
@@ -61,6 +63,13 @@ name_signs() {
 }
 add_signs() { local g p why; while IFS=$T read -r g p why; do [ -n "$g" ] && sign "$1" "$g" "$p" "$why"; done; }
 
+# Is there a miner's settings file next to it? Does it start from a place where only downloads belong?
+around() { # FILE
+  local d=${1%/*}; case $1 in "$ME"/* | /tmp/* | /var/tmp/* | /opt/* | /Users/*) ;; *) return ;; esac
+  [ -n "$(find "$d" -maxdepth 1 -name '*.json' -size -100k -exec grep -lE '"pools"[[:space:]]*:|"donate-level"|stratum\+' {} + 2>/dev/null | head -1)" ] && printf 'miner\t80\thas the settings of a cryptocurrency miner next to it\n'
+  case $1 in "$ME"/Downloads/* | "$ME"/Desktop/*) case $1 in *.app/*) ;; *) printf 'place\t40\truns straight from the downloads\n' ;; esac ;; esac
+  printf '%s' "$d" | grep -Eiq '(^|[^a-z])(crack(ed|s)?|keygen|activator|cheats?|aimbot|unlocker|repack|nulled|warez)([^a-z]|$)' && printf 'crack\t30\tcame with cracked software or a game cheat, the most common way to catch malware\n'
+}
 # Who vouches for this program? Prints: apple, company NAME, package NAME, adhoc, none, changed, or unknown
 vouch() {
   local out
@@ -240,6 +249,7 @@ find_startup() {
       else
         name_signs "$f" | add_signs "$f"; who=$(vouch "$f")
         case $who in none | adhoc | changed | script)
+          around "$f" | add_signs "$f"
           case $f in "$ME"/.local/bin/* | "$ME"/.cargo/bin/* | "$ME"/.nvm/* | "$ME"/.bun/* | "$ME"/.deno/*) sign "$f" start 10 'starts by itself' ;; "$ME"/.* | /tmp/* | /private/tmp/* | /var/tmp/* | /dev/shm/* | /Users/Shared/* | "$ME"/Library/*) sign "$f" start 25 'starts by itself from a folder any program can write to' ;; *) sign "$f" start 10 'starts by itself' ;; esac
           if claims_system "$(unpack "$name")" || claims_system "$f"; then sign "$f" claims 50 "$CLAIMS"; fi
           script_signs_of "$f" ;;
@@ -275,7 +285,7 @@ find_running() {
     FILENAME == ARGV[1] { p = $1; sub(/^ *[0-9]+ +/, ""); file[p] = $0; next }
     { p = $1; up = $2; sub(/^ *[0-9]+ +[0-9]+ +/, ""); if ((p in file) && !index(mine, " " p " ") && up != me && $0 !~ /antidome/) print pack(file[p]) "\t" p "\t" pack($0) }' "$WORK/files" - >"$WORK/exes"
   # Names for the next check. On a Mac, Apple's own parts are left out: its "parsecd" is not the Parsec app
-  cut -f1 "$WORK/exes" | sed 's/ (deleted)$//' | { if [ $SYSTEM = mac ]; then grep -Ev '^/(System|usr/libexec|usr/sbin|usr/bin|sbin|bin)/'; else cat; fi; } | sed 's#.*/##' | sort -u >"$STATE/running"
+  cut -f1 "$WORK/exes" | sed 's/ (deleted)$//' | { if [ $SYSTEM = mac ]; then grep -Ev '^/(System|usr/libexec|usr/sbin|usr/bin|sbin|bin)/'; else cat; awk -F'\t' '$1 ~ /\/(ba|da|z|k)?sh$|\/python[0-9.]*$|\/perl$|\/node$/ { n = split($3, a, " "); for (i = 2; i <= n; i++) if (a[i] ~ /^\//) { print a[i]; break } }' "$WORK/exes"; fi; } | sed 's#.*/##' | sort -u >"$STATE/running"
   # Linux: programs without a file, and programs that pretend to be the core of Linux
   [ $SYSTEM = linux ] && while IFS=$T read -r exe pid args; do
     exe=$(unpack "$exe") args=$(unpack "$args"); f="command: $args"
@@ -301,7 +311,7 @@ find_running() {
   # Programs that live where programs shouldn't, or go by a borrowed name
   while IFS=$T read -r exe pid args; do
     exe=$(unpack "$exe"); [ -f "$exe" ] || continue
-    signs=$(name_signs "$exe")
+    signs=$(name_signs "$exe"; case $(vouch "$exe") in (none | adhoc | changed) around "$exe" ;; esac)
     case $exe in "$ME"/* | /tmp/* | /private/tmp/* | /opt/* | /srv/* | /home/* | /Library/* | /Users/*)
       claims_system "$exe" && case $(vouch "$exe") in none | adhoc | changed | script) signs="$signs"$'\n'"claims${T}50${T}$CLAIMS" ;; esac
       [ $SYSTEM = mac ] && case $(vouch "$exe") in none | adhoc | changed) signs="$signs"$'\n'"place${T}20${T}runs from a folder any program can write to" ;; esac ;;
@@ -329,24 +339,39 @@ stranger() { # BROWSER ID MANIFEST FOLDER
   finding "extension:$1|$2" "$(printf '%s\n' "$all" | grep . | rate)" "$1 extension that did not come from the store" "${label:-no readable name} ($2)" "nobody checked it; can read and change every website you visit$(grep -q '"cookies"' "$3" && echo '; can copy your logged-in sessions')$(grep -q '^upload' "$WORK/extsigns" && echo '; sends data to someone on the internet')" "ask the user if they or their work installed it by hand. If not: in $1, open the Extensions page, click Remove on it, then change passwords you typed while it was installed" ''
 }
 find_browser() {
-  local name home d id wide label m f count=0 pushy=''
+  local name home d id wide label m f count=0 pushy='' prefs=''
   while IFS='|' read -r name home; do
     [ -d "$home" ] || continue
     while IFS= read -r d; do
       id=${d##*/}; count=$((count + 1)); m=$(find "$d" -maxdepth 2 -name manifest.json 2>/dev/null | tail -1); wide=''; grep -Eq '<all_urls>|\*://\*/|https?://\*/' "$m" 2>/dev/null && wide=1
+      if [ -n "$wide" ] && grep -q '"proxy"' "$m" && grep -Eq '"(cookies|management|debugger)"' "$m" && ! grep -Fqx -- "$id" "$DATA/bad-extensions.txt"; then
+        finding "power:$name|$id" Suspicious "$name extension with more power than it should have" "$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"_][^"]\{0,60\}\)".*/\1/p' "$m" | head -1) ($id)" 'can send all your traffic through a server of its choice, read every website you visit, and copy your logged-in sessions. Free VPN add-ons often make money this way' "ask the user if they need it. If not: in $name, open the Extensions page and click Remove on it" ''; continue
+      fi
       if ! grep -Fqx -- "$id" "$DATA/bad-extensions.txt"; then [ -n "$m" ] && [ -n "$wide" ] && ! grep -Eq "$STORES" "$m" && stranger "$name" "$id" "$m" "$d"; continue; fi
       label=$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"_][^"]\{0,60\}\)".*/\1/p' "$m" 2>/dev/null | head -1)
       finding "extension:$name|$id" "$([ -n "$wide" ] && echo Danger || echo Suspicious)" "$name extension on the list of known bad ones" "${label:-no readable name} ($id)" "was pulled from the store for malware, spam or breaking the rules${wide:+; can read and change every website you visit}" "in $name, open the Extensions page and click Remove on it, then change passwords you typed while it was installed" ''
     done < <(find "$home" -maxdepth 3 -type d -path '*/Extensions/*' 2>/dev/null | grep -E '/Extensions/[a-p]{32}$')
     # Extensions loaded straight from a folder never saw the store's checks either
     while IFS= read -r d; do [ -f "$d/manifest.json" ] && grep -Eq '<all_urls>|\*://\*/|https?://\*/' "$d/manifest.json" && ! grep -Eq "$STORES" "$d/manifest.json" && stranger "$name" "${d##*/}" "$d/manifest.json" "$d"; done < <(find "$home" -maxdepth 2 -type f \( -name Preferences -o -name 'Secure Preferences' \) -exec grep -hEo '"path":"/[^"]+"' {} + 2>/dev/null | cut -d'"' -f4 | grep -v '/Extensions/' | sort -u | head -20)
-    while IFS= read -r m; do pushy="$pushy $(LC_ALL=C awk '{ i = index($0, "\"notifications\":{"); if (i) print substr($0, i, 60000) }' "$m" 2>/dev/null | LC_ALL=C grep -Eo '"https?://[^"]+":\{[^{}]*"setting":1' | sed -E 's#^"https?://([^":/,]+).*#\1#')"; done < <(find "$home" -maxdepth 2 -name Preferences -type f 2>/dev/null)
+    while IFS= read -r m; do prefs="$prefs"$'\n'"$name|$m"; pushy="$pushy $(LC_ALL=C tr -d '\n\r' <"$m" | sed 's/": *{/":{/g; s/": */":/g' | LC_ALL=C awk '{ i = index($0, "\"notifications\":{"); if (i) print substr($0, i, 60000) }' 2>/dev/null | LC_ALL=C grep -Eo '"https?://[^"]+":\{[^{}]*"setting":1' | sed -E 's#^"https?://([^":/,]+).*#\1#')"; done < <(find "$home" -maxdepth 2 -name Preferences -type f 2>/dev/null)
   done < <(browser_homes)
   pushy=$(printf '%s\n' $pushy | grep -Ev '(^|\.)(google|youtube|whatsapp|facebook|messenger|instagram|x|twitter|linkedin|slack|microsoft|office|outlook|live|teams|discord|telegram|reddit|github|zoom|notion|spotify)\.(com|org|us|so)$' | grep . | sort -u)
   [ -n "$pushy" ] && finding notifications 'Tidy up' "$(printf '%s\n' "$pushy" | wc -l | tr -d ' ') website(s) can pop messages up on your screen" "$(printf '%s\n' "$pushy" | head -6 | paste -sd, - | sed 's/,/, /g')" 'fake "your computer has a virus" pop-ups work this way' 'in the browser: Settings, Privacy, Site settings, Notifications. Remove any you do not recognise' ''
+  # Does it search and start somewhere the user never chose?
+  while IFS='|' read -r name m; do
+    [ -n "$m" ] || continue; f=$(for d in "$m" "${m%/*}/Secure Preferences"; do [ -r "$d" ] && LC_ALL=C tr -d '\n\r' <"$d"; done | sed 's/": */":/g; s/, *"/,"/g' | LC_ALL=C grep -Eo '"template_url_data":\{[^{}]*"url":"https?://[^"/]+|"homepage":"https?://[^"/]+|"startup_urls":\["https?://[^"/]+' | sed -E 's/^"([a-z_]+)".*"https?:\/\//\1 /' | sort -u)
+    d=$(printf '%s\n' "$f" | sed -n 's/^template_url_data //p' | grep -Ev '(^|\.)(google|bing|duckduckgo|ecosia|startpage|brave|yahoo|qwant|yandex|baidu|kagi|perplexity|mojeek|swisscows|naver|seznam|you|presearch|wikipedia|youtube|amazon|searx[a-z.-]*|sogou|so|360|ask|aol)\.[a-z.]+$' | head -1)
+    [ -n "$d" ] || d=$(printf '%s\n' "$f" | sed -n 's/^\(homepage\|startup_urls\) //p' | grep -Ei 'search|start|newtab|find' | grep -Ev '(^|\.)(google|bing|duckduckgo|ecosia|startpage|brave|yahoo|qwant|kagi)\.[a-z.]+$' | head -1)
+    [ -n "$d" ] && finding "hijack:$name" Suspicious "$name searches or starts on a website the user may never have chosen" "$d" 'browser hijackers earn money this way and see everything you search for' "ask the user if they chose it. If not: in $name, Settings, Search engine and On start-up. Remove extensions they don't know, or the change comes back" ''
+  done <<<"$prefs"
+  # Icons that start the browser with something extra
+  [ $SYSTEM = linux ] && for f in "$ME"/.local/share/applications/*.desktop "$ME"/Desktop/*.desktop; do
+    [ -f "$f" ] || continue; m=$(sed -n 's/^Exec=//p' "$f" | grep -E '(chrome|chromium|edge|brave|firefox|opera|vivaldi)' | grep -Eo -- '--(load-extension|proxy-server|proxy-pac-url|disable-web-security|remote-debugging-port)[^ ]*' | paste -sd' ' -)
+    [ -n "$m" ] && finding "shortcut:$f" Suspicious 'A browser icon has been tampered with' "${f##*/} starts it with: $m" 'it loads an add-on or a middleman that you did not choose' 'quarantine the icon. Can be undone. The normal one from the system comes back by itself' "quarantine:$f"
+  done
   # A hidden setting that installs an extension and stops the user from removing it
   if ! work_machine; then
-    f=$(if [ $SYSTEM = mac ]; then for d in com.google.Chrome com.microsoft.Edge com.brave.Browser; do defaults read $d ExtensionInstallForcelist; done; else cat /etc/opt/chrome/policies/managed/*.json /etc/opt/edge/policies/managed/*.json /etc/chromium/policies/managed/*.json /etc/brave/policies/managed/*.json; fi 2>/dev/null | tr -d '\n' | sed -n 's/.*ExtensionInstallForcelist//p; s/^(\(.*\))$/\1/p' | grep -Eo '[a-p]{32}' | sort -u | joined 4)
+    f=$(if [ $SYSTEM = mac ]; then for d in com.google.Chrome com.microsoft.Edge com.brave.Browser; do defaults read $d ExtensionInstallForcelist; done; else cat /etc/opt/chrome/policies/managed/*.json /etc/opt/edge/policies/managed/*.json /etc/chromium/policies/managed/*.json /etc/brave/policies/managed/*.json; fi 2>/dev/null | tr -d '\n' | sed -n 's/.*ExtensionInstallForcelist//p; s/^(\(.*\))$/\1/p' | grep -Eo '[a-z]{32}(;https?://[^"]+)?' | sort -u | joined 4)
     [ -n "$f" ] && finding forced-extensions Suspicious 'An extension is forced into the browser' "$f" 'a hidden setting installs it and stops you removing it, which is normal at work but not at home' "remove the setting: $([ $SYSTEM = mac ] && echo 'System Settings, General, Device Management' || echo 'the policy files in /etc/opt/chrome, /etc/opt/edge or /etc/chromium'). Then remove the extension" ''
   fi
   [ $count -gt 0 ] && good "$count browser extensions compared with the known bad list"
@@ -449,10 +474,12 @@ find_ai_tools() {
 SKIP='-path /proc -o -path /sys -o -path /dev -o -path /run -o -path /System -o -path /private/var/db -o -path /private/var/folders -o -path /Volumes -o -path /snap'
 # File names worth noticing: ransom notes and lists of passwords
 RANSOM_NOTE='^[!_ .-]*(how[ _-]?to[ _-]?(decrypt|recover|restore|get)|decrypt[ _-]?(instructions?|files?|info|me)|recover(y)?[ _-]?(your[ _-]?|my[ _-]?)?(files?|data|instructions?)|restore[ _-]?(your[ _-]?|my[ _-]?)?files|your[ _-]?files[ _-]?(are|have)|read[ _-]?me[ _-]?(for[ _-]?|to[ _-]?)?(decrypt|unlock|recover|restore|now)).*[.](txt|html?|rtf|bmp|png)$'
-PASSWORD_LIST='^(all[ _-]?|my[ _-]?|browser[ _-]?)?(passwords?|passwd|passes|cookies?|autofills?|(credit)?[ _-]?cards?|wallets?|seed[ _-]?phrases?|recovery[ _-]?(codes?|phrase)|discord[ _-]?tokens?|tokens?|logins?|user[ _-]?information|system[ _-]?info)([ _(-].*)?[.](txt|csv|log|docx?|xlsx?|rtf|odt|ods)$'
+PASSWORD_LIST='^((all|my|browser|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari)[ _-]?)*(passwords?|passwd|passes|cookies?|autofills?|(credit)?[ _-]?cards?|wallets?|seed[ _-]?phrases?|recovery[ _-]?(codes?|phrase)|discord[ _-]?tokens?|tokens?|logins?|user[ _-]?information|system[ _-]?info)([ _(-].*)?[.](txt|csv|log|docx?|xlsx?|rtf|odt|ods)$'
 look_in() { # FOLDER
   find "$1" \( $SKIP -o -path "$STATE" -o -path "$SKILL" \) -prune -o -type f \( -perm -4000 -exec printf 'RIGHTS%s\0' {} \; -o -print0 \) 2>/dev/null | LC_ALL=C tr '\n\000' '\001\n' | LC_ALL=C RX="$DISGUISE" RN="$RANSOM_NOTE" PL="$PASSWORD_LIST" awk '
     BEGIN { rx = ENVIRON["RX"] } { n++ } /^RIGHTS\// { print "rights\t" substr($0, 7); next } /\/node_modules\/(@[^\/]+\/)?[^\/]+\/package\.json$/ { print "npm\t" $0; next }
+    /\/site-packages\/[^\/]+\.dist-info\/METADATA$/ { print "pip\t" $0; next }
+    /\/discord_desktop_core\/index\.js$/ { print "discord\t" $0; next }
     /\/\.(vscode[a-z-]*|cursor|windsurf)\/extensions\/[^\/]+\/package\.json$/ { print "editor\t" $0; next } { f = $0; sub(/.*\//, "", f); l = tolower(f) }
     l ~ /^\.?(cursor|windsurf|cline)rules$|\.mdc$|^(claude|agents|gemini|copilot-instructions)\.md$/ { print "rules\t" $0; next }
     l ~ ENVIRON["RN"] || l ~ ENVIRON["PL"] { print "note\t" $0; next }
@@ -487,6 +514,18 @@ npm_packages() {
     grep -Fq -- "$(pack "$d")$T" "$STATE/signs" && link "$d" "ran when this developer package was installed ($name)" "$line" ''
   done
 }
+# "reqeusts" instead of "requests": copies of famous packages with a typing mistake in the name. And Discord, the favourite of token thieves
+squatters() {
+  local f name real
+  while IFS=$T read -r f name real; do
+    finding "squat:$f" Suspicious 'A developer package with a misspelled famous name' "$name, almost like $real" 'a well-known trick to get malware onto the computers of people who mistype' "ask the user if they meant $real. If so: uninstall $name, then change passwords and keys used on this computer from another device" ''
+  done < <(grep '^famous' "$DATA/names.tsv" | cut -f2 | awk -F'\t' '
+    NR == FNR { ok[$1] = 1; for (i = 1; i < length($1); i++) { a = substr($1, 1, i - 1); b = substr($1, i, 1); c = substr($1, i + 1, 1); d = substr($1, i + 2); if (b != c) near[a c b d] = $1; near[a b b c d] = $1; if (i > 1 && length($1) > 6) near[a c d] = $1 } next }
+    $1 == "npm" || $1 == "pip" { n = $2; if ($1 == "npm") { sub(/\/package\.json$/, "", n); sub(/.*\/node_modules\//, "", n) } else { sub(/\.dist-info\/METADATA$/, "", n); sub(/.*\//, "", n); sub(/-[0-9][^-]*$/, "", n) } n = tolower(n); if (!(n in ok) && n != "request" && (n in near)) print $2 "\t" n "\t" near[n] }' - "$WORK/look")
+  while IFS=$T read -r _ f; do
+    grep -Evq "^[[:space:]]*(module\.exports *= *require\(['\"]\./core\.asar['\"]\);?)?[[:space:]]*$" "$f" 2>/dev/null && finding "discord:$f" "$(grep -Eq 'https?://|eval|child_process' "$f" && echo Danger || echo Suspicious)" 'Discord was changed so that it loads foreign code' "$f" 'this file normally has one line. Thieves add their own to steal the account, and some fan-made add-ons change it too' 'ask the user if they installed a Discord add-on. If not: reinstall Discord, then change its password from another device, which also signs out the thief' ''
+  done < <(awk -F'\t' '$1 == "discord"' "$WORK/look")
+}
 # Things with a telling name: instructions for AI tools, code editor add-ons, ransom notes, lists of passwords
 notable_files() {
   local kind f d m signs
@@ -504,7 +543,7 @@ notable_files() {
   done < <(awk -F'\t' '$1 == "rules" || $1 == "editor"' "$WORK/look" | grep -Ev '/node_modules/|/site-packages/')
   # Two or more kinds of loot in one odd folder is not a coincidence
   while IFS=$T read -r d m; do d=$(printf '%s' "$d" | tr '\001' '\n'); finding "loot:$d" Danger 'Stolen passwords were collected here' "$d" "the folder holds $(clean "$m" 90); password thieves gather everything in one place before they send it away" 'assume it was sent. Change every password from another device and sign out everywhere, then quarantine this folder. Can be undone' "quarantine:$d"
-  done < <(awk -F'\t' '$1 == "note" && $2 ~ /^(\/private)?\/(tmp|var\/tmp|dev\/shm)\/|\/\.cache\/|\/\.local\/share\/|\/Library\// { d = $2; sub(/\/[^\/]*$/, "", d); f = substr($2, length(d) + 2); k = tolower(f); sub(/^(all|my|browser)[ _-]?/, "", k); sub(/[ _(.-].*$/, "", k); sub(/s$/, "", k); if (!((d, k) in s)) { s[d, k] = 1; n[d]++ } if (k ~ /^(password|passe|cookie|autofill|card|wallet|seed|discord|login)/) hot[d] = 1; if (length(l[d]) < 80) l[d] = l[d] (l[d] ? ", " : "") f } END { for (d in n) if (n[d] >= 2 && hot[d]) print d "\t" l[d] }' "$WORK/look")
+  done < <(awk -F'\t' '$1 == "note" && $2 ~ /^(\/private)?\/(tmp|var\/tmp|dev\/shm)\/|\/\.cache\/|\/\.local\/share\/|\/Library\// { d = $2; sub(/\/[^\/]*$/, "", d); f = substr($2, length(d) + 2); k = tolower(f); sub(/^((all|my|browser|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari)[ _-]?)*/, "", k); sub(/[ _(.-].*$/, "", k); sub(/s$/, "", k); if (!((d, k) in s)) { s[d, k] = 1; n[d]++ } if (k ~ /^(password|passe|cookie|autofill|card|wallet|seed|discord|login)/) hot[d] = 1; if (length(l[d]) < 80) l[d] = l[d] (l[d] ? ", " : "") f } END { for (d in n) if (n[d] >= 2 && hot[d]) print d "\t" l[d] }' "$WORK/look")
   while IFS=$T read -r _ f; do
     f=$(printf '%s' "$f" | tr '\001' '\n'); case $f in "$ME"/Documents/* | "$ME"/Desktop/* | "$ME"/Downloads/* | "$ME"/Pictures/*) ;; *) d=${f%/*}; [ "$d" = "$ME" ] || continue ;; esac
     if printf '%s' "${f##*/}" | lower | LC_ALL=C grep -Eq "$RANSOM_NOTE"; then finding "ransom:$f" Suspicious 'A note that looks like a ransom demand' "$f" 'such notes appear when malware has locked files for money' 'ask the user if their own files still open. If not, read references/infected.md before anything else' ''
@@ -524,7 +563,7 @@ search_drives() {
       { while IFS= read -r -d '' n; do pack "$n"; echo; done < <(find "$d" -maxdepth 1 -mindepth 1 -type d -print0 2>/dev/null); tail -n +2 "$STATE/queue"; } >"$WORK/q"; cat "$WORK/q" >"$STATE/queue"; return 75; }; sleep 0.2; done
     wait $job 2>/dev/null
     [ $SYSTEM = linux ] && while IFS= read -r out; do sign "$out" rights 60 'gives full control of this computer to whoever starts it'; name_signs "$out" | add_signs "$out"; done < <(awk -F'\t' '$1 == "rights" { print $2 }' "$WORK/look" | unowned)
-    npm_packages; notable_files
+    npm_packages; notable_files; squatters
     while IFS=$T read -r n out; do case $n in count) put files $(($(get files) + out)) ;; look) out=$(printf '%s' "$out" | tr '\001' '\n'); case $out in /usr/share/* | /usr/lib/* | /usr/src/* | */node_modules/* | */site-packages/* | */.git/*) continue ;; esac; name_signs "$out" | add_signs "$out"; [ $SYSTEM = linux ] && [ -x "$out" ] && sign "$out" signature 25 'nobody vouches for it' ;; esac; done <"$WORK/look"
     tail -n +2 "$STATE/queue" >"$WORK/q"; cat "$WORK/q" >"$STATE/queue"
   done
@@ -561,7 +600,7 @@ judge() {
     rating=$(printf '%s\n' "$all" | cut -f1,2 | rate); [ -n "$rating" ] || continue
     if [ -f "$f" ]; then name=$(ask_antivirus "$f"); case $name in '' | clean) ;; *) all="proof${T}200${T}your antivirus calls it $(quote "$name" 60)"$'\n'"$all"; rating=Danger ;; esac; fi
     starts=$(awk -F'\t' -v k="$key" '$1 == k && $2 != "running right now"' "$STATE/links"); runs=$(awk -F'\t' -v k="$key" '$1 == k && $2 == "running right now"' "$STATE/links")
-    case $'\n'$all in *$'\n'proof*) title=Malware ;; *$'\n'web*) title='Web page that takes orders from strangers' ;; *$'\n'core*) title='Unknown part for the core of Linux' ;; *$'\n'rights*) title='Program that hands out full control' ;; *$'\n'name*) title='Program pretending to be part of the system' ;; *$'\n'disguise*) title='Program disguised as something else' ;; *$'\n'miner*) title='Cryptocurrency miner' ;; *$'\n'steal*) title='Possible password thief' ;; *$'\n'ai*) title='File that tries to give orders to AI scanners' ;; *$'\n'download* | *$'\n'trick* | *$'\n'hidden*) case $f in 'command: '* | *.sh | *.command | *.py) title='Suspicious command or script' ;; *) title='Suspicious program' ;; esac ;; *$'\n'place*) title='Program hiding in an odd place' ;; *$'\n'net*) title='Something that contacts an unknown place' ;; *) title='Unknown program' ;; esac
+    case $'\n'$all in *$'\n'proof*) title=Malware ;; *$'\n'web*) title='Web page that takes orders from strangers' ;; *$'\n'core*) title='Unknown part for the core of Linux' ;; *$'\n'rights*) title='Program that hands out full control' ;; *$'\n'name*) title='Program pretending to be part of the system' ;; *$'\n'disguise*) title='Program disguised as something else' ;; *$'\n'miner*) title='Cryptocurrency miner' ;; *$'\n'steal*) title='Possible data thief' ;; *$'\n'ai*) title='File that tries to give orders to AI scanners' ;; *$'\n'download* | *$'\n'trick* | *$'\n'hidden*) case $f in 'command: '* | *.sh | *.command | *.py) title='Suspicious command or script' ;; *) title='Suspicious program' ;; esac ;; *$'\n'place*) title='Program hiding in an odd place' ;; *$'\n'net*) title='Something that contacts an unknown place' ;; *) title='Unknown program' ;; esac
     if [ -n "$starts" ]; then case $title in *' that '*) title="$title and starts by itself" ;; *) title="$title that starts by itself" ;; esac; elif [ -n "$runs" ]; then title="$title, running right now"; fi
     why=$(printf '%s\n' "$all" | sort -t"$T" -k2,2nr | cut -f3 | awk '!seen[$0]++' | head -5 | paste -sd';' - | sed 's/;/; /g'); [ -n "$starts" ] && why="$why; $(printf '%s\n' "$starts" | cut -f2 | sort -u | head -2 | paste -sd';' - | sed 's/;/; /g')"
     steps=$(printf '%s\n%s\n' "$runs" "$starts" | grep . | cut -f4 | while IFS= read -r l; do unpack "$l"; echo; done)

@@ -211,19 +211,20 @@ scan() {
 
 commas() { echo "$1" | awk '{ s = $1; while (match(s, /[0-9][0-9][0-9][0-9]+($|,)/)) s = substr(s, 1, RSTART + RLENGTH - 1 - (substr(s, RSTART + RLENGTH - 1, 1) == "," ? 1 : 0) - 3) "," substr(s, RSTART + RLENGTH - (substr(s, RSTART + RLENGTH - 1, 1) == "," ? 1 : 0) - 3); print s }'; }
 section() { # RATING HEADING MAX
-  local count shown=0 id n rating title what why how steps new many; [ "$(awk -F'\t' '$9 == "new"' "$STATE/findings" | wc -l)" -gt 5 ] && many=yes
+  local count shown=0 id n rating title what why how steps new many more=''; [ "$(awk -F'\t' '$9 == "new"' "$STATE/findings" | wc -l)" -gt 5 ] && many=yes
   awk -F'\t' -v r="$1" 'FILENAME == ARGV[1] { gone[$1] = 1; next } $3 == r && !($1 in gone)' "$STATE/left" "$STATE/findings" | sort -t"$(printf '\t')" -k2,2n >"$WORK/section"
   count=$(wc -l <"$WORK/section" | tr -d ' ')
   if [ "$count" = 0 ]; then [ "$1" = Danger ] && printf '\nDANGER: nothing so far\n'; return; fi
   printf '\n%s\n' "$2"
   while IFS='|' read -r id n rating title what why how steps new; do
     shown=$((shown + 1))
-    if [ $shown -gt "$3" ]; then case $1 in Danger | Suspicious) ;; *) break ;; esac; echo "[$n] $title${what:+: $(quote "$(unpack "${what//%7C/|}")" 80)}"; continue; fi   # these are always listed, however many there are
+    if [ $shown -gt "$3" ]; then case $1 in Danger | Suspicious) ;; *) break ;; esac; [ $shown -gt $(($3 + 12)) ] && { more="$more [$n]"; continue; }; echo "[$n] $title${what:+: $(quote "$(unpack "${what//%7C/|}")" 80)}"; continue; fi   # these are always listed, however many there are
     [ "$many" = yes ] && new=''; echo "[$n] $title${new:+ (NEW since the last scan)}"
     [ -n "$what" ] && echo "    what: $(quote "$(unpack "${what//%7C/|}")" 115)"
     [ -n "$why" ] && echo "    why:  $(printf '%s' "$why" | awk '{ n = split($0, a, /; /); s = a[1]; for (i = 2; i <= n && length(s) + length(a[i]) <= 150; i++) s = s "; " a[i]; print s }')"
     echo "    fix:  $how"
   done < <(sed 's/|/%7C/g' "$WORK/section" | tr '\t' '|')
+  [ -n "$more" ] && echo "and also, see show:$more"
   case $1 in Danger | Suspicious) ;; *) [ "$count" -gt "$3" ] && echo "    and $((count - $3)) more like these. They appear as you deal with the ones above." ;; esac
 }
 report() {

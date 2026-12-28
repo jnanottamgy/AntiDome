@@ -343,7 +343,7 @@ function Write-Report {
             if ($f.why) { $why = ''; foreach ($w in @($f.why)) { if ($why -and $why.Length + $w.Length -gt 150) { break }; $why += $(if ($why) { '; ' }) + $w }; "    why:  $why" }
             "    fix:  $($f.how)"
         }
-        if ($rating -in 'Danger', 'Suspicious') { foreach ($f in ($these | Select-Object -Skip $max[$rating])) { "[$($f.n)] $($f.title)$(if ($f.what) { ': ' + (Quote $f.what 80) })" } }   # these are always listed, however many there are
+        if ($rating -in 'Danger', 'Suspicious') { $rest = @($these | Select-Object -Skip $max[$rating]); foreach ($f in ($rest | Select-Object -First 12)) { "[$($f.n)] $($f.title)$(if ($f.what) { ': ' + (Quote $f.what 80) })" } ; if ($rest.Count -gt 12) { "and also, see show: $(($rest | Select-Object -Skip 12 | ForEach-Object { "[$($_.n)]" }) -join ' ')" } }   # these are always listed, however many there are
         elseif ($these.Count -gt $max[$rating]) { "    and $($these.Count - $max[$rating]) more like these. They appear as you deal with the ones above." }
     }
     if ($State.good) { ''; "GOOD: $($State.good -join '; ')" }

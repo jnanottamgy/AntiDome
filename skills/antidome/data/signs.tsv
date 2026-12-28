@@ -21,7 +21,7 @@ place	40	w	(wscript|cscript|mshta|powershell|pwsh|cmd|python|pythonw|autoit3?|no
 disarm	90	w	(set|add)-mppreference.*(disable|exclusion)|disableantispyware|sc(\.exe)? +(stop|delete|config) +(windefend|sense|wdnissvc)	tries to switch off or blind the antivirus
 ransom	90	w	vssadmin.*delete.*shadows|wmic.*shadowcopy.*delete|wbadmin.*delete|bcdedit.*recoveryenabled.*no	deletes the backups Windows keeps, which ransomware does
 miner	80	a	stratum[0-9]?\+(tcp|ssl|tls)|--donate-level|--algo[ =](rx|cn|kawpow|ethash)|xmrig|minexmr|nanopool|supportxmr|2miners	mines cryptocurrency
-download	70	u	(curl|wget)[^|]*\| *(sudo +)?(ba|z|da|k)?sh([])}; &]|$)	downloads something from the internet and runs it straight away
+download	70	a	(curl|wget)[^|]*\| *(sudo +)?((ba|z|da|k)?sh|node|python[0-9.]*|perl|ruby|php)([])}; &,]|$)	downloads something from the internet and runs it straight away
 download	70	u	(ba|z|da|k)?sh -c .*[$][(](curl|wget)	downloads something from the internet and runs it straight away
 hidden	80	u	base64 +(-d|--decode)[^|]*\| *(sudo +)?(ba|z|da|k)?sh([])}; &]|$)	unscrambles hidden instructions and runs them
 trick	80	u	/dev/tcp/|(nc|ncat|netcat) .*-e +[^ ]*sh|mkfifo .*(nc|ncat)( |$)	gives someone else control of this computer over the internet
@@ -42,3 +42,4 @@ trick	50	u	node_options=.*(--require|--import)|bash_env=|dyld_insert_libraries=|
 trick	50	a	(^|[ /;|&(])(nc|ncat|netcat)(\.exe)? +(-[a-z]+ +)*-[a-z]*l[a-z]*( |$)	waits for someone outside to connect and take over
 trick	60	w	[wc]script(\.exe)? .*//e:[a-z.]+ .*\.(dat|txt|log|tmp|ini|db|bin|jpg|png|gif|cfg|xml|json|dll|exe)	runs a script that is dressed up as another kind of file
 steal	30	a	\.aws[/\\]+credentials|\.ssh[/\\]+id_[a-z0-9]+([^.a-z0-9_]|$)|\.git-credentials|login data|logins\.json|key4\.db|wallet\.dat|\.docker[/\\]+config\.json|\.kube[/\\]+config	touches a place where passwords or keys are kept
+open	60	a	vnc.*(-nopw|securitytypes[ =]+none|-nopassword|--no-password)	lets anyone nearby see and control this screen without a password

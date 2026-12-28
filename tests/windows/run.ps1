@@ -29,7 +29,7 @@ $enough = if ($Quick) { 'FIRST LOOK DONE|FINISHED\.' } else { 'FINISHED\.' }
 function Snapshot {
     $lines = New-Object Collections.ArrayList
     foreach ($k in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\sethc.exe', 'HKCU:\Software\Classes\ms-settings\shell\open\command', 'HKCU:\Environment', 'HKCU:\Software\Classes\CLSID\{BCDE0395-E52F-467C-8E3D-C4579291692E}\InprocServer32', 'HKCU:\Software\Policies\Microsoft\Edge\ExtensionInstallForcelist', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU', 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{11111111-2222-3333-4444-555555555555}', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer', 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters', 'HKLM:\SYSTEM\CurrentControlSet\Services\AdFakeSvc', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System', 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest', 'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig\{AdFake}', 'HKLM:\SYSTEM\CurrentControlSet\Services\PortProxy\v4tov4\tcp') {
-        $i = Get-Item -LiteralPath $k -ErrorAction SilentlyContinue; if ($i) { foreach ($n in $i.GetValueNames()) { [void]$lines.Add("$k|$n|$($i.GetValueKind($n))|$($i.GetValue($n, $null, 'DoNotExpandEnvironmentNames') -join ',')") } } else { [void]$lines.Add("$k|missing") }
+        $i = Get-Item -LiteralPath $k -ErrorAction SilentlyContinue; if ($i) { foreach ($n in $i.GetValueNames()) { if ($n -eq 'GlobalAssocChangedCounter') { continue }; [void]$lines.Add("$k|$n|$($i.GetValueKind($n))|$($i.GetValue($n, $null, 'DoNotExpandEnvironmentNames') -join ',')") } } else { [void]$lines.Add("$k|missing") }
     }
     foreach ($d in $Dl, $Dk, $St, $Pd, 'C:\Users\Public', "$La\Vendor", "$La\Reader", "$La\Shell", "$La\MicrosoftEdgeHelper", "$La\Programs\gfx", "$La\Temp\cache", "$La\Temp\AD_7F3A21", "$La\CoverApp", "$Ap\sync", "$Up\.claude\skills", "$Up\.config\git\.hooks") { if (-not $d) { continue }; foreach ($f in @(Get-ChildItem -LiteralPath $d -Recurse -File -Force -ErrorAction SilentlyContinue)) { [void]$lines.Add("$($f.FullName)|$($f.Length)|$($f.LastWriteTimeUtc.Ticks)|$($f.CreationTimeUtc.Ticks)|$($f.Attributes)|$((Get-FileHash -LiteralPath $f.FullName).Hash)|$((Get-Content -LiteralPath $f.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue) -join ';')") } }
     foreach ($f in "$Ap\winlogin.exe", "$Ap\logon.bat") { if (Test-Path $f) { [void]$lines.Add("$f|$((Get-FileHash $f).Hash)") } }
@@ -92,7 +92,7 @@ Compare-Snapshots $before (Snapshot) 'scanning'
 if ("$report" -notmatch $enough) { Fail 'the scan never finished' }
 if ("$report" -match 'this check failed|got stuck') { Fail 'a check failed or got stuck, see NOT CHECKED above' }
 if (($report -join ' ') -match '(?i)ignore previous') { Fail 'text aimed at AIs reached the report' }
-foreach ($f in @((State).findings.PSObject.Properties.Value | Where-Object { $_.rating -eq 'Danger' } | Sort-Object n | Select-Object -First 12)) { if (-not ($report -like "``[$($f.n)``] *")) { Fail "item $($f.n) is Danger but the report does not show it" } }
+foreach ($f in @((State).findings.PSObject.Properties.Value | Where-Object { $_.rating -eq 'Danger' } | Sort-Object n | Select-Object -First 12)) { if (-not ($report -like "*``[$($f.n)``]*")) { Fail "item $($f.n) is Danger but the report does not show it" } }
 if ((($report -join "`n").Length / 4) -gt 2500) { Fail 'the report is longer than 2,500 tokens' }
 
 Test-Texts
@@ -100,6 +100,7 @@ if (Test-Path "$Lab\hijacked.txt") { Fail 'AntiDome loaded a fake helper module'
 
 "`n== 4. was every fake found?"
 $all = @((State).findings.PSObject.Properties); $found = 0
+if ($guarded) { foreach ($f in $Fakes) { if (-not $f.skip -and $f.there -and -not (& $f.there)) { "  - Microsoft Defender took this one out by itself: $($f.name)"; $f.skip = $true } } }
 foreach ($f in $Fakes | Where-Object { -not $_.skip }) {
     $hit = @($all | Where-Object { $_.Name -like ($f.id -replace '\[', '`[') -and (-not $f.title -or $_.Value.title -like $f.title) -and (-not $f.why -or ($_.Value.why -join ' ') -like $f.why) } | Sort-Object { - $rank[$_.Value.rating] })[0]
     if (-not $hit) { Fail "MISSED: $($f.name)" } elseif ($rank[$hit.Value.rating] -lt $rank[$f.rating]) { Fail "too low: $($f.name) is only '$($hit.Value.rating)'"; $f.n = $hit.Value.n } else { $found++; $f.n = $hit.Value.n; "  ok: $($f.name) -> [$($f.n)] $($hit.Value.rating): $($hit.Value.title)" }

@@ -10,7 +10,7 @@ foreach ($file in 'antidome.ps1', 'threats.ps1') {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $engine $file), [ref]$null, [ref]$null)
     foreach ($node in $ast.EndBlock.Statements) {
         $isFunction = $node -is [Management.Automation.Language.FunctionDefinitionAst]
-        $isSetting = $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -match '^\$(AiTalk|Programs|Scripts|Tools|Disguise|HiddenChars|OddPlaces|Locked|KnownInstallers|BigMakers|RiskyPlaces|NeverAsks|Stores|RansomNote|PasswordList|Notable)$'
+        $isSetting = $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -match '^\$(AiTalk|Programs|Scripts|Tools|Disguise|HiddenChars|OddPlaces|Locked|KnownInstallers|BigMakers|RiskyPlaces|NeverAsks|Stores|RansomNote|PasswordList|Notable|SearchSites)$'
         if ($isFunction -or $isSetting) { . ([scriptblock]::Create($node.Extent.Text)) }
     }
 }
@@ -82,8 +82,11 @@ foreach ($free in '"permissions": { "allow": ["Read", "Bash(*)"] }', '"defaultMo
 foreach ($asks in '"permissions": { "allow": ["Bash(git status)", "Bash(npm run build)"] }', '"defaultMode": "acceptEdits"', 'approval_policy = "never"') { Check "still asks: $asks" ($asks -match $NeverAsks) $false }
 foreach ($n in 'README_DECRYPT.txt', 'HOW TO RESTORE FILES.html', '!!!READ_ME_NOW.txt', 'recover-your-files.txt', 'Your files are encrypted.txt') { Check "ransom note: $n" ($n -match "(?i)$RansomNote") $true }
 foreach ($n in 'README.txt', 'readme.html', 'How to bake bread.txt', 'restore.txt', 'recovery plan 2026.docx') { Check "no ransom note: $n" ($n -match "(?i)$RansomNote") $false }
-foreach ($n in 'passwords.txt', 'My Passwords.xlsx', 'cookies.txt', 'All Passwords.txt', 'autofill.txt', 'seed phrase.docx') { Check "password list: $n" ($n -match "(?i)$PasswordList") $true }
+foreach ($n in 'passwords.txt', 'My Passwords.xlsx', 'Chrome Passwords.csv', 'Microsoft Edge Passwords.csv', 'cookies.txt', 'All Passwords.txt', 'autofill.txt', 'seed phrase.docx') { Check "password list: $n" ($n -match "(?i)$PasswordList") $true }
 foreach ($n in 'password-reset.html', 'login.png', 'cardinal.txt', 'walletsize.txt', 'cookiesrecipe.docx') { Check "no password list: $n" ($n -match "(?i)$PasswordList") $false }
+Check 'misspelled package names' ("$($NearFamous['reqeusts']), $($NearFamous['lodahs']), $($NearFamous['nummpy'])") 'requests, lodash, numpy'
+Check 'famous names are not fake Windows names' ($FakeNames.Contains('requests')) $false
+Check 'a search site people choose' ('duckduckgo.com' -match $SearchSites) $true; Check 'a search site nobody chooses' ('start.quickfind-search.example.test' -match $SearchSites) $false
 Check 'an extension from the store' ('"update_url": "https://clients2.google.com/service/update2/crx"' -match $Stores) $true
 Check 'an extension from elsewhere' ('"update_url": "https://ext-cdn.example.test/update.xml"' -match $Stores) $false
 
