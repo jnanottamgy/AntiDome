@@ -474,7 +474,7 @@ find_ai_tools() {
     done < <(find "$ME/$d" -maxdepth 7 -name SKILL.md -type f 2>/dev/null)
   done
   while IFS= read -r f; do ai_settings "$f"; done < <(for f in .claude.json .claude/settings.json .claude/settings.local.json .cursor/mcp.json .cursor/hooks.json .codex/config.toml .codex/hooks.json .gemini/settings.json .codeium/windsurf/mcp_config.json "Library/Application Support/Claude/claude_desktop_config.json" .config/Code/User/mcp.json .config/opencode/opencode.json; do echo "$ME/$f"; done)
-  at_most 12 find "$ME" -maxdepth 7 \( -name node_modules -o -name .git -o -name .cache -o -name .npm -o -name .local -o -name Library -o -name Trash -o -name .Trash \) -prune -o -type f \( -path '*/.claude/settings*.json' -o -name .mcp.json -o -path '*/.cursor/mcp.json' -o -path '*/.cursor/hooks.json' -o -path '*/.gemini/settings.json' -o -path '*/.vscode/tasks.json' \) -print >"$WORK/projects" 2>/dev/null || gap 'AI settings inside some projects' 'there are too many folders for a quick look'
+  at_most 12 find "$ME" -maxdepth 7 \( "${PRIVATE[@]}" -o -name node_modules -o -name .git -o -name .cache -o -name .npm -o -name .local -o -name Library -o -name Trash -o -name .Trash \) -prune -o -type f \( -path '*/.claude/settings*.json' -o -name .mcp.json -o -path '*/.cursor/mcp.json' -o -path '*/.cursor/hooks.json' -o -path '*/.gemini/settings.json' -o -path '*/.vscode/tasks.json' \) -print >"$WORK/projects" 2>/dev/null || gap 'AI settings inside some projects' 'there are too many folders for a quick look'
   while IFS= read -r f; do [ "$(dirname "$(dirname "$f")")" = "$ME" ] || ai_settings "$f"; done <"$WORK/projects"
   [ $skills -gt 0 ] && good "$skills AI skills checked"
 }
@@ -482,12 +482,12 @@ find_ai_tools() {
 # ---------------------------------------------------------------- every file on every drive
 
 # Looks at names, places and rights only. Prints: files counted, then the paths worth a second look.
-SKIP='-path /proc -o -path /sys -o -path /dev -o -path /run -o -path /System -o -path /private/var/db -o -path /private/var/folders -o -path /Volumes -o -path /snap -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/lib/containers -o -path */.local/share/containers -o -path /var/lib/flatpak -o -path /nix/store'
+SKIP=(-path /proc -o -path /sys -o -path /dev -o -path /run -o -path /System -o -path /private/var/db -o -path /private/var/folders -o -path /Volumes -o -path /snap -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/lib/containers -o -path '*/.local/share/containers' -o -path /var/lib/flatpak -o -path /nix/store -o "${PRIVATE[@]}")
 # File names worth noticing: ransom notes and lists of passwords
 RANSOM_NOTE='^[!_ .-]*(how[ _-]?to[ _-]?(decrypt|recover|restore|get)|decrypt[ _-]?(instructions?|files?|info|me)|recover(y)?[ _-]?(your[ _-]?|my[ _-]?)?(files?|data|instructions?)|restore[ _-]?(your[ _-]?|my[ _-]?)?files|your[ _-]?files[ _-]?(are|have)|read[ _-]?me[ _-]?(for[ _-]?|to[ _-]?)?(decrypt|unlock|recover|restore|now)).*[.](txt|html?|rtf|bmp|png)$'
 PASSWORD_LIST='^((all|my|browser|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari)[ _-]?)*(passwords?|passwd|passes|cookies?|autofills?|(credit)?[ _-]?cards?|wallets?|seed[ _-]?phrases?|recovery[ _-]?(codes?|phrase)|discord[ _-]?tokens?|tokens?|logins?|user[ _-]?information|system[ _-]?info)([ _(-].*)?[.](txt|csv|log|docx?|xlsx?|rtf|odt|ods)$'
 look_in() { # FOLDER
-  find "$1" \( $SKIP -o -path "$STATE" -o -path "$SKILL" \) -prune -o -type f \( ! -size +700000k -o -exec printf 'BIG%s\0' {} \; \) \( -perm -4000 -exec printf 'RIGHTS%s\0' {} \; -o -print0 \) 2>/dev/null | LC_ALL=C tr '\n\000' '\001\n' | LC_ALL=C RX="$DISGUISE" RN="$RANSOM_NOTE" PL="$PASSWORD_LIST" awk '
+  find "$1" \( "${SKIP[@]}" -o -path "$STATE" -o -path "$SKILL" \) -prune -o -type f \( ! -size +700000k -o -exec printf 'BIG%s\0' {} \; \) \( -perm -4000 -exec printf 'RIGHTS%s\0' {} \; -o -print0 \) 2>/dev/null | LC_ALL=C tr '\n\000' '\001\n' | LC_ALL=C RX="$DISGUISE" RN="$RANSOM_NOTE" PL="$PASSWORD_LIST" awk '
     BEGIN { rx = ENVIRON["RX"] } /^BIG\// { print "big\t" substr($0, 4); next } { n++ } /^RIGHTS\// { print "rights\t" substr($0, 7); next } /\/node_modules\/(@[^\/]+\/)?[^\/]+\/package\.json$/ { print "npm\t" $0; next }
     /\/site-packages\/[^\/]+\.dist-info\/METADATA$/ { print "pip\t" $0; next }
     /\/discord_desktop_core\/index\.js$/ { print "discord\t" $0; next }
@@ -513,12 +513,7 @@ risky_list() {
 search_risky() {
   local kind f signs n
   if [ -z "$(get risky)" ]; then
-    if [ $SYSTEM = mac ]; then
-      # macOS asks the user before an app may open these folders. After a "Don't Allow" they simply look empty
-      f=$(for f in Downloads Desktop Documents; do [ -d "$ME/$f" ] && ! ls "$ME/$f" >/dev/null 2>&1 && echo "$f"; done | joined 3)
-      [ -n "$f" ] && gap "The folders $f" 'macOS did not let this app look there. To allow it: System Settings, Privacy & Security, Files and Folders'
-      [ -d "$ME/Library/Safari" ] && ! ls "$ME/Library/Safari" >/dev/null 2>&1 && gap 'Mail, Safari and other things that macOS keeps private' 'to include them: System Settings, Privacy & Security, Full Disk Access, switch on the app this AI runs in, then restart it'
-    fi
+    find "$ME" -maxdepth 5 \( -name Library -o -name node_modules -o -name '.?*' -o "${PRIVATE[@]}" \) -prune -o -type f -print 2>/dev/null | head -100000 | telling_names   # files that are being locked can't wait until the end
     risky_list >"$STATE/risky"; put risky 1
   fi
   n=$(get risky)
@@ -560,6 +555,21 @@ squatters() {
     grep -Evq "^[[:space:]]*(module\.exports *= *require\(['\"]\./core\.asar['\"]\);?)?[[:space:]]*$" "$f" 2>/dev/null && finding "discord:$f" "$(grep -Eq 'https?://|eval|child_process' "$f" && echo Danger || echo Suspicious)" 'Discord was changed so that it loads foreign code' "$f" 'this file normally has one line. Thieves add their own to steal the account, and some fan-made add-ons change it too' 'ask the user if they installed a Discord add-on. If not: reinstall Discord, then change its password from another device, which also signs out the thief' ''
   done < <(awk -F'\t' '$1 == "discord"' "$WORK/look")
 }
+# Ransom notes and lists of passwords in the user's own folders. Reads paths, all at once, because locked computers have thousands of these notes
+telling_names() {
+  local kind m d f
+  me=$ME/ awk 'index($0, ENVIRON["me"]) == 1 { f = substr($0, length(ENVIRON["me"]) + 1); if (f !~ /\// || f ~ /^(Documents|Desktop|Downloads|Pictures)\//) print }' >"$WORK/notes"
+  [ -s "$WORK/notes" ] || return 0
+  sed 's#.*/##' "$WORK/notes" | lower >"$WORK/names"
+  for kind in ransom lists; do
+    LC_ALL=C grep -nE "$([ $kind = ransom ] && echo "$RANSOM_NOTE" || echo 'passw|login|recovery|seed|wallet')" "$WORK/names" | cut -d: -f1 >"$WORK/hits"; [ -s "$WORK/hits" ] || continue
+    awk 'FILENAME == ARGV[1] { hit[$1] = 1; next } FNR in hit' "$WORK/hits" "$WORK/notes" >>"$STATE/$kind"; sort -u "$STATE/$kind" >"$WORK/hits"; cat "$WORK/hits" >"$STATE/$kind"
+    if [ $kind = lists ]; then finding password-file 'Weak spot' 'Passwords seem to be kept in an ordinary file' "$(joined 4 <"$STATE/lists")" 'it is the first thing malware looks for' 'move them into a password manager, then delete the file. Do not open it here' ''; continue; fi
+    awk '{ n = $0; sub(/.*\//, "", n); if (!c[n]++) first[n] = $0 } END { for (n in c) print c[n] "\t" n "\t" first[n] }' "$STATE/ransom" | while IFS=$T read -r m d f; do   # malware leaves the same note everywhere, so the same name counts as one
+      if [ "$m" -ge 3 ]; then finding "ransom:$d" Danger "The same ransom note in $m folders" "$f" 'malware that locks files for money leaves its note in every folder' 'read references/infected.md before anything else. Do not restart this computer' ''
+      else finding "ransom:$d" Suspicious 'A note that looks like a ransom demand' "$f" 'such notes appear when malware has locked files for money' 'ask the user if their own files still open. If not, read references/infected.md before anything else' ''; fi; done
+  done
+}
 # Things with a telling name: instructions for AI tools, code editor add-ons, ransom notes, lists of passwords
 notable_files() {
   local kind f d m signs
@@ -578,18 +588,7 @@ notable_files() {
   # Two or more kinds of loot in one odd folder is not a coincidence
   while IFS=$T read -r d m; do d=$(printf '%s' "$d" | tr '\001' '\n'); finding "loot:$d" Danger 'Stolen passwords were collected here' "$d" "the folder holds $(clean "$m" 90); password thieves gather everything in one place before they send it away" 'assume it was sent. Change every password from another device and sign out everywhere, then quarantine this folder. Can be undone' "quarantine:$d"
   done < <(awk -F'\t' '$1 == "note" && $2 ~ /^(\/private)?\/(tmp|var\/tmp|dev\/shm)\/|\/\.cache\/|\/\.local\/share\/|\/Library\// { d = $2; sub(/\/[^\/]*$/, "", d); f = substr($2, length(d) + 2); k = tolower(f); sub(/^((all|my|browser|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari)[ _-]?)*/, "", k); sub(/[ _(.-].*$/, "", k); sub(/s$/, "", k); if (!((d, k) in s)) { s[d, k] = 1; n[d]++ } if (k ~ /^(password|passe|cookie|autofill|card|wallet|seed|discord|login)/) hot[d] = 1; if (length(l[d]) < 80) l[d] = l[d] (l[d] ? ", " : "") f } END { for (d in n) if (n[d] >= 2 && hot[d]) print d "\t" l[d] }' "$WORK/look")
-  # Ransom notes and lists of passwords, only in the user's own folders. All at once, because locked computers have thousands of these notes
-  me=$ME/ awk -F'\t' '$1 == "note" && index($2, ENVIRON["me"]) == 1 { f = substr($2, length(ENVIRON["me"]) + 1); if (f !~ /\// || f ~ /^(Documents|Desktop|Downloads|Pictures)\//) print $2 }' "$WORK/look" >"$WORK/notes"
-  [ -s "$WORK/notes" ] || return 0
-  sed 's#.*/##' "$WORK/notes" | lower >"$WORK/names"
-  for kind in ransom lists; do
-    LC_ALL=C grep -nE "$([ $kind = ransom ] && echo "$RANSOM_NOTE" || echo 'passw|login|recovery|seed|wallet')" "$WORK/names" | cut -d: -f1 >"$WORK/hits"; [ -s "$WORK/hits" ] || continue
-    awk 'FILENAME == ARGV[1] { hit[$1] = 1; next } FNR in hit' "$WORK/hits" "$WORK/notes" >>"$STATE/$kind"; sort -u "$STATE/$kind" >"$WORK/hits"; cat "$WORK/hits" >"$STATE/$kind"
-    if [ $kind = lists ]; then finding password-file 'Weak spot' 'Passwords seem to be kept in an ordinary file' "$(joined 4 <"$STATE/lists")" 'it is the first thing malware looks for' 'move them into a password manager, then delete the file. Do not open it here' ''; continue; fi
-    awk '{ n = $0; sub(/.*\//, "", n); if (!c[n]++) first[n] = $0 } END { for (n in c) print c[n] "\t" n "\t" first[n] }' "$STATE/ransom" | while IFS=$T read -r m d f; do   # malware leaves the same note everywhere, so the same name counts as one
-      if [ "$m" -ge 3 ]; then finding "ransom:$d" Danger "The same ransom note in $m folders" "$f" 'malware that locks files for money leaves its note in every folder' 'read references/infected.md before anything else. Do not restart this computer' ''
-      else finding "ransom:$d" Suspicious 'A note that looks like a ransom demand' "$f" 'such notes appear when malware has locked files for money' 'ask the user if their own files still open. If not, read references/infected.md before anything else' ''; fi; done
-  done
+  awk -F'\t' '$1 == "note" { print $2 }' "$WORK/look" | telling_names
 }
 search_drives() {
   local d out n

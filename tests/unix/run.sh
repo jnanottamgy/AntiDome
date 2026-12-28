@@ -190,6 +190,7 @@ look() { # keeps scanning until done; $1 = first arguments
     grep -q 'FINISHED\.' "$LAB/report" && break; [ -n "$2" ] && grep -q 'FIRST LOOK DONE' "$LAB/report" && break; done
   echo "  first answer: $first. All: $(($(date +%s) - t0)) seconds, $n calls. Report: $(($(wc -c <"$LAB/report") / 4)) tokens"; sed 's/^/  | /' "$LAB/report"; }
 
+bad=$(grep -nE '\$\([^)]*case [^;]* in [^( ]' skills/antidome/scripts/unix/*.sh install.sh | cut -c1-160); [ -n "$bad" ] && fail "the old bash of a Mac cannot read this. Patterns in \$(case ...) need an opening bracket: $bad"
 echo "== $(uname -sr), bash $BASH_VERSION, $(id -un)$([ -n "$ROOT" ] && echo ', can become root')"
 echo; echo '== 1. clean machine'; look --fresh first
 grep -q 'FIRST LOOK DONE\|FINISHED\.' "$LAB/report" || fail 'the first look never finished'
@@ -245,7 +246,7 @@ t0=$(date +%s); n=0; while [ $n -lt 40 ]; do n=$((n + 1)); if [ $n = 1 ]; then d
   grep -q '^ANTIDOME' "$LAB/report" || fail "a flood of bad files ended scan $n without a report: $(head -1 "$LAB/report")"; grep -q 'FIRST LOOK DONE\|FINISHED\.' "$LAB/report" && break; done
 f=$(awk -F'\t' '$1 ~ /flood\/invoice[0-9]*\.pdf\.sh$/ && $3 ~ /Danger|Suspicious/ { print $2 }' "$ANTIDOME_HOME/findings" | sort -n); echo "  first look after $n runs and $(($(date +%s) - t0)) seconds, $(printf '%s\n' "$f" | grep -c .) of $flood found. Report: $(($(wc -c <"$LAB/report") / 4)) tokens"; grep '^and .* more: ' "$LAB/report" | cut -c1-160 | sed 's/^/  | /'
 [ "$(printf '%s\n' "$f" | grep -c .)" = $flood ] || fail 'not every file of a flood was found'; [ $(($(wc -c <"$LAB/report") / 4)) -gt 2500 ] && fail 'the report of a flood is longer than 2,500 tokens'
-grep -q "ransom:HOW_TO_DECRYPT.txt.*Danger.*in $flood folders" "$ANTIDOME_HOME/findings" || [ -n "$QUICK" ] || fail 'ransom notes in every folder are not one item'
+grep -q "ransom:HOW_TO_DECRYPT.txt.*Danger.*in $flood folders" "$ANTIDOME_HOME/findings" || fail 'ransom notes in every folder are not one item'
 r="$(printf '%s\n' "$f" | head -1)-$(printf '%s\n' "$f" | tail -1)"; [ $((${r#*-} - ${r%-*} + 1)) = "$(printf '%s\n' "$f" | grep -c .)" ] || r=$(printf '%s\n' "$f" | paste -sd, -); t0=$(date +%s); for w in fix undo; do n=0 o=''; while [ $n -lt 12 ]; do n=$((n + 1)); o=$(dome $w "$r" $([ $w = fix ] && echo --yes)); case $o in *'Out of time'*) ;; *) break ;; esac; done; echo "  $w ${r:0:30}: $n runs, $(printf '%s\n' "$o" | tail -1 | cut -c1-120)"; [ $w = fix ] && [ -n "$(find "$DL/flood" -name 'invoice*')" ] && fail 'some files of a flood are still there after the fix'; done; same "fixing and undoing a flood ($(($(date +%s) - t0)) seconds)"; drop "$DL/flood"
 
 echo; echo '== 7. cleaning up'; for name in $planted; do take "$name" 2>/dev/null; done

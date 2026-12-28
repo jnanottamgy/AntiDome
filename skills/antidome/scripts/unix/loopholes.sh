@@ -20,7 +20,15 @@ days_since() {
 plural() { [ "$1" = 1 ] || echo s; }
 joined() { head -"${1:-4}" | paste -sd'~' - | sed 's/~/, /g'; }
 
+# macOS asks the user before an app may open some folders. Better right away, while they are looking, than in the middle of a check
+can_open() { : >"$WORK/opened"; at_most "$2" sh -c 'ls "$1" >/dev/null 2>&1 && echo yes >"$2"' - "$1" "$WORK/opened"; [ -s "$WORK/opened" ]; }
+mac_folders() {
+  local f no=''; for f in Downloads Desktop Documents; do [ ! -d "$ME/$f" ] || can_open "$ME/$f" 25 || no="${no:+$no, }$f"; done
+  [ -n "$no" ] && gap "The folders $no" 'macOS did not let this app look there. To allow it: System Settings, Privacy & Security, Files and Folders'
+  [ ! -d "$ME/Library/Safari" ] || can_open "$ME/Library/Safari" 5 || gap 'Mail, Safari and other things that macOS keeps private' 'to include them: System Settings, Privacy & Security, Full Disk Access, switch on the app this AI runs in, then restart it'
+}
 test_protection() {
+  [ $SYSTEM = mac ] && mac_folders
   local weak='' n=0
   add() { n=$((n + 1)); weak="${weak:+$weak; }$1"; }
   if [ $SYSTEM = mac ]; then
@@ -148,8 +156,8 @@ KNOWN_DNS='^(168\.63\.129\.16|1\.1\.1\.[123]|1\.0\.0\.[123]|8\.8\.8\.8|8\.8\.4\.
 test_internet() {
   # Keys and passwords that lie around in plain files
   local keys=''; [ -s "$ME/.git-credentials" ] && keys="$ME/.git-credentials"
-  keys="$keys$(find "$ME" -maxdepth 6 \( -name node_modules -o -name .cache -o -name Library -o -name .local \) -prune -o -type f -name '.env*' ! -name '*.example' ! -name '*.sample' \( -path '*/public/*' -o -path '*/public_html/*' -o -path '*/www/*' -o -path '*/htdocs/*' -o -path '*/static/*' -o -path '*/dist/*' \) -print 2>/dev/null | head -5 | sed 's/^/, /' | tr -d '\n')"; keys=${keys#, }
-  [ -n "$keys" ] && finding plain-keys 'Weak spot' 'Keys or passwords lie in ordinary files' "$keys" "any program can read them$(case $keys in *.env*) echo '; a folder like "public" gets copied to the website, where everybody can download them' ;; esac)" 'replace these keys, then keep them in a password manager or outside the published folder. Do not open the files here' ''
+  keys="$keys$(find "$ME" -maxdepth 6 \( "${PRIVATE[@]}" -o -name node_modules -o -name .cache -o -name Library -o -name .local \) -prune -o -type f -name '.env*' ! -name '*.example' ! -name '*.sample' \( -path '*/public/*' -o -path '*/public_html/*' -o -path '*/www/*' -o -path '*/htdocs/*' -o -path '*/static/*' -o -path '*/dist/*' \) -print 2>/dev/null | head -5 | sed 's/^/, /' | tr -d '\n')"; keys=${keys#, }
+  [ -n "$keys" ] && finding plain-keys 'Weak spot' 'Keys or passwords lie in ordinary files' "$keys" "any program can read them$(case $keys in (*.env*) echo '; a folder like "public" gets copied to the website, where everybody can download them' ;; esac)" 'replace these keys, then keep them in a password manager or outside the published folder. Do not open the files here' ''
   local line ip names bad='' steps='' blocked='' bsteps='' odd s
   while IFS= read -r line; do
     set -f; set -- ${line%%#*}; set +f; ip=${1:-} names=''; [ $# -gt 1 ] && { shift; names=$*; }
