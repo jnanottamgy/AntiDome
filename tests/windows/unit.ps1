@@ -31,6 +31,8 @@ foreach ($f in @($trees | ForEach-Object { $_.FindAll({ $args[0] -is [Management
 }
 $clash = @($clash.Keys | Sort-Object)
 Check 'no two names that differ only in capital letters' ($clash -join ', ') ''
+$mixed = @(foreach ($t in $trees) { foreach ($x in $t.FindAll({ $args[0] -is [Management.Automation.Language.BinaryExpressionAst] -and $args[0].Operator -eq 'And' -and $args[0].Left -is [Management.Automation.Language.BinaryExpressionAst] -and $args[0].Left.Operator -eq 'Or' }, $true)) { "line $($x.Extent.StartLineNumber) of $(Split-Path -Leaf $x.Extent.File)" } })
+Check 'and/or are never mixed without brackets, because PowerShell reads them from left to right' ($mixed -join ', ') ''
 if ($env:OS -eq 'Windows_NT') {   # Every command must come from a helper module that AntiDome loads by its full path, because automatic loading is off
     $trees = @(Get-ChildItem $engine -Filter *.ps1 | ForEach-Object { [Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$null) }); $uses = @($trees | ForEach-Object { [regex]::Matches($_.Extent.Text, '\bUse ([A-Z][\w.]+(, [A-Z][\w.]+)*)') } | ForEach-Object { $_.Groups[1].Value }) -join ', '
     $names = @($trees | ForEach-Object { $_.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] }, $true) } | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -match '^\w+-\w+$' } | Sort-Object -Unique)

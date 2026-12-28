@@ -113,7 +113,7 @@ function Get-QuietSettings {
         }
         # Variables that every program reads. Some decide which server a tool talks to
         $k = if ($h -eq 'HKCU') { 'HKCU\Environment' } else { 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' }
-        foreach ($v in Get-Values $k) { if ("$($v.Data)" -match '://|^[\w.-]+:\d{2,5}$|^\d+\.\d+\.\d+\.\d+' -or $v.Name -match '(?i)proxy|preload|inject|profiler|startup|_options$|_opts$|^(BROWSER|EDITOR|PAGER|SHELL|COMSPEC)$' -and "$($v.Data)" -notmatch '(?i)^(%SystemRoot%|C:\\Windows)\\system32\\cmd\.exe$|^-X') { "[$(Get-Offer "value:$k|$($v.Name)" "$($v.Name) = $($v.Data)" @('a variable that every program reads') @(@{ type = 'reg-remove'; key = $k; name = $v.Name }))] a variable that every program reads:$One$($v.Name)=$($v.Data)" } }
+        foreach ($v in Get-Values $k) { if ("$($v.Data)" -match '://|^[\w.-]+:\d{2,5}$|^\d+\.\d+\.\d+\.\d+' -or ($v.Name -match '(?i)proxy|preload|inject|profiler|startup|_options$|_opts$|^(BROWSER|EDITOR|PAGER|SHELL|COMSPEC)$' -and "$($v.Data)" -notmatch '(?i)^(%SystemRoot%|C:\\Windows)\\system32\\cmd\.exe$|^-X')) { "[$(Get-Offer "value:$k|$($v.Name)" "$($v.Name) = $($v.Data)" @('a variable that every program reads') @(@{ type = 'reg-remove'; key = $k; name = $v.Name }))] a variable that every program reads:$One$($v.Name)=$($v.Data)" } }
     }
     # Office: what runs when it starts, and whether it still asks before running macros
     foreach ($f in @(Get-ChildItem -Path "$r\Microsoft\Word\STARTUP\*", "$r\Microsoft\Excel\XLSTART\*", "$r\Microsoft\AddIns\*", "$r\Microsoft\Outlook\VbaProject.OTM" -File)) { if ($f.Name -ne 'desktop.ini') { "Office loads this at every start, $($f.FullName) ($(Get-Date1 $f.FullName))" } }

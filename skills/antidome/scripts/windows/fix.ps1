@@ -31,7 +31,7 @@ function Test-NeedsAdmin($d) {
         { $_ -in 'service-off', 'service-on', 'wmi-remove', 'user-off', 'firewall-on', 'defender-on', 'exclusion-remove', 'hosts-off', 'update-install', 'bits-remove' } { return $true }
         { $_ -in 'reg-remove', 'reg-set', 'key-remove' } { return $d.key -like 'HKLM\*' }
         'cert-remove' { return $d.store -eq 'LocalMachine' }
-        'quarantine' { return $d.path -match $Locked -or $d.path -like "$env:ProgramData\*" -and -not (Test-CanMove $d.path) }
+        'quarantine' { return ($d.path -match $Locked -or $d.path -like "$env:ProgramData\*") -and -not (Test-CanMove $d.path) }
         'task-off' { try { $t = (Get-Task $d.path); return -not $t } catch { return $true } }
     }
     $false
