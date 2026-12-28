@@ -107,7 +107,7 @@ test_ways_in() {
     n=$(printf '%s\n' "$f" | grep -c .); [ "$n" -gt 0 ] && finding ssh-keys 'Weak spot' "$n key$(plural "$n") can open this computer from outside without a password" "$(printf '%s\n' "$f" | sed -E 's/.*(ssh-|ecdsa-|sk-)[^ ]+ +[^ ]+ *//' | sed 's/^(/no name (/' | joined 6)" 'whoever holds one of them gets in, and attackers add their own' 'ask the user which names they know, and take the others out of ~/.ssh/authorized_keys' ''
   fi
   # Everyone who can take full control
-  f=$(if [ $SYSTEM = mac ]; then dscl . -read /Groups/admin GroupMembership 2>/dev/null | cut -d: -f2-; else for u in sudo wheel admin; do getent group $u 2>/dev/null | cut -d: -f4 | tr ',' ' '; done; fi | tr ' ' '\n' | sort -u | grep -Evx "root|$WHO|" | joined 6)
+  f=$(if [ $SYSTEM = mac ]; then dscl . -read /Groups/admin GroupMembership 2>/dev/null | cut -d: -f2-; else for u in sudo wheel admin; do getent group $u 2>/dev/null | cut -d: -f4 | tr ',' ' '; done; fi | tr ' ' '\n' | sort -u | me=$WHO awk '$0 != "" && $0 != "root" && $0 != ENVIRON["me"]' | joined 6)
   [ -n "$f" ] && finding admins 'Tidy up' 'Other accounts have admin rights on this computer' "$f" 'normal for a family member or the person who set it up. Attackers also add such accounts' 'ask the user if they know them' ''
   if [ -n "$ADMIN" ]; then
     f=$( { grep -rlE '^[^#]*NOPASSWD:[[:space:]]*ALL' /etc/sudoers /etc/sudoers.d /private/etc/sudoers.d; for p in /etc/polkit-1/rules.d/*.rules; do [ "$(printf '%s\n' "$p" | unowned)" ] && grep -q 'Result\.YES' "$p" && ! grep -q 'action\.id' "$p" && echo "$p"; done; } 2>/dev/null | joined 4)

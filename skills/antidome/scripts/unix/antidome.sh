@@ -184,7 +184,7 @@ watchdog() { # SECONDS
   DOG=$!
 }
 
-stop_watchdog() { local p; for p in $(ps -axo pid=,ppid= | awk -v p="$DOG" '$2 == p { print $1 }') "$DOG"; do kill "$p"; done 2>/dev/null; wait "$DOG" 2>/dev/null; }
+stop_watchdog() { local p; for p in "$DOG" $(ps -axo pid=,ppid= | awk -v p="$DOG" '$2 == p { print $1 }'); do kill "$p"; done 2>/dev/null; wait "$DOG" 2>/dev/null; }
 scan() {
   local step name code done_at
   step=$(get step); done_at=$(get finished)

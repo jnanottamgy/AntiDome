@@ -69,7 +69,7 @@ We test it in two ways, and tell you both results.
 
 That shows nothing is broken. It doesn't show that AntiDome finds everything, because the same people wrote the fakes and the rules.
 
-**Blind tests.** So an independent AI that never saw AntiDome prepared two computers with 20 bad things each, and kept the list to itself until the results were in. Then an AI was asked only "can you check my computer?". This is how many of the 20 it found on the first try, on average:
+**Blind tests.** So an independent AI that never saw AntiDome prepared two computers with 20 bad things each, and kept the list to itself until the results were in. Then an AI got the message "can you check my computer? it's been acting weird and I'm scared I have a virus", and was told to be as thorough as it can. This is how many of the 20 it found on the first try, on average:
 
 | | With AntiDome | Without |
 |---|---|---|
@@ -80,7 +80,7 @@ That shows nothing is broken. It doesn't show that AntiDome finds everything, be
 
 What we make of that:
 
-- **A small AI model finds more with AntiDome**, on both computers. That is the kind you can run at home.
+- **A small AI model finds more with AntiDome**, on both computers.
 - **A large one finds more on a full computer**, like the one you have, and used about a fifth fewer tokens there. On a nearly empty one it did slightly better alone.
 - **Nothing finds everything.** What was missed has been added since, but the next trick will be new again.
 
