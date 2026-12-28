@@ -31,6 +31,13 @@ $Locked = '(?i)^(' + ((@($Win, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env
 function Test-Open([string]$Path) { $Path -match '^[a-zA-Z]:\\' -and ($Path -notmatch $Locked -or $Path -match '(?i)\\windows\\(temp|tasks|tracing|debug)\\') }
 function Test-InWindows([string]$Path) { $Path -like "$Win\*" -or $Path -match '(?i)^[a-z]:\\(windows\.old|\$windows\.~\w+|\$winreagent)\\|\\windows defender\\|\\windowsapps\\microsoft\.|\\containers\\' }
 
+# A whole copy of Windows: an old drive, a backup, a virtual disk. The programs in it have real names, and don't run here
+$script:Copies = @{}
+function Test-WindowsCopy([string]$Path) {
+    if ($Path -notmatch '(?i)^(.+?\\windows)\\.+\\' -or $Matches[1] -eq $Win) { return $false }
+    $root = $Matches[1]; if (-not $Copies.ContainsKey($root)) { $Copies[$root] = [IO.Directory]::Exists("$root\WinSxS") -and [IO.File]::Exists("$root\System32\ntoskrnl.exe") }
+    $Copies[$root]
+}
 function Limit-Lines([string]$Text) { if ($Text.Length -gt 4000) { [regex]::Replace($Text, '[^\r\n]{4000}', "`$0`n") } else { $Text } }   # patterns get very slow on endless lines, so those are cut up
 function Get-CommandSigns([string]$Line) {
     if (-not $Line) { return }
@@ -645,6 +652,7 @@ function Step-Walk([double]$For) {
     foreach ($n in $RealNames) { [void]$names.Add($n) }; foreach ($n in $FakeNames) { [void]$names.Add($n) }
     $skip = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase); foreach ($d in @($State.walked)) { if ($d) { [void]$skip.Add($d) } }
     foreach ($d in $StateDir, $SkillDir) { [void]$skip.Add($d) }
+    foreach ($d in "$env:ProgramData\docker\windowsfilter", "$env:ProgramData\containerd", "$env:ProgramData\Microsoft\Windows\Containers") { if ([IO.Directory]::Exists($d)) { [void]$skip.Add($d); Add-Gap 'Inside Docker images and Windows Sandbox' 'they are closed off from the rest of this PC' } }
     if ($queue.Count) {
         $until = [DateTime]::UtcNow.AddSeconds($For)
         Invoke-Many @(1..16) $Walker @($queue, $hits, $open, $totals, $until, $Programs, $Scripts, $Disguise, $HiddenChars, $OddPlaces, $names, $skip, $RiskyPlaces, $Notable, $script:Famous, $script:NearFamous, [DateTime]::UtcNow.AddDays(-45), $Settings, $Dull) 16 ($For + 10)
@@ -688,7 +696,7 @@ function Step-Closer {
         if ((Left) -lt 5) { break }; $at++; $kind, $path = $h -split '\|', 2
         try { switch ($kind) {
             'mask' { Add-Sign $path 'disguise' 70 'pretends to be a picture or document, but it is a program' }
-            'name' { $s = @(Get-NameSigns $path); if (Test-InWindows $path) { $s = @($s | Where-Object { $_.g -ne 'place' -or $path -match '(?i)\\windows\\(temp|fonts|debug|media|tasks|web|cursors)\\' }) }; foreach ($g in $s) { Add-Sign $path $g.g $g.p $g.t } }
+            'name' { $s = @(Get-NameSigns $path); if (Test-WindowsCopy $path) { $s = @($s | Where-Object { $_.g -notin 'name', 'place' }) } elseif (Test-InWindows $path) { $s = @($s | Where-Object { $_.g -ne 'place' -or $path -match '(?i)\\windows\\(temp|fonts|debug|media|tasks|web|cursors)\\' }) }; foreach ($g in $s) { Add-Sign $path $g.g $g.p $g.t } }
             'script' { foreach ($g in Get-ScriptSigns $path) { Add-Sign $path $g.g $g.p $g.t } }
             'ai' { Test-AiSettings $path }
             'rules' { Test-AiRules $path }

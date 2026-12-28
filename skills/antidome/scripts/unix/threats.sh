@@ -631,6 +631,7 @@ search_drives() {
     closer_look || return 75
   done
   [ -n "$ADMIN" ] || gap 'Folders of other users and the system' 'needs admin rights'
+  [ -d /var/lib/docker ] || [ -d /var/lib/containers ] || [ -d "$ME/.local/share/containers" ] && gap 'Inside containers' 'they are closed off from the rest'
   return 0
 }
 
