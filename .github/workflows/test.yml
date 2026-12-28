@@ -40,6 +40,15 @@ jobs:
         shell: cmd
         run: ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File tests\install.ps1
 
+  families:
+    name: Other Linux families
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Arch, Manjaro, Fedora, Rocky, Debian, Mint, Kali
+        run: bash tests/unix/families.sh
+
   unix:
     name: ${{ matrix.name }}
     strategy:

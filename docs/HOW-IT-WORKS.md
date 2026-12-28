@@ -128,4 +128,4 @@ Bad drivers, bad extensions, remote-control tools, old apps and support dates co
 
 ## The tests
 
-`tests/` plants harmless fake threats on throwaway machines, checks that every one is found, that scanning changes nothing, and that undo puts everything back exactly. GitHub runs them on real Windows 11, Windows Server, macOS 26 and 15, Ubuntu 26.04 and 24.04 for every change. Don't run them on your own computer.
+`tests/` plants harmless fake threats on throwaway machines, checks that every one is found, that scanning changes nothing, and that undo puts everything back exactly. GitHub runs them on real Windows 11, Windows Server, macOS 26 and 15, Ubuntu 26.04 and 24.04 for every change, and in smaller form on seven other Linux families. Don't run them on your own computer.
