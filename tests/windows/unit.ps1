@@ -21,6 +21,8 @@ $pass = 0; $fail = 0
 function Check([string]$What, $Got, $Want) { if ("$Got" -eq "$Want") { $script:pass++ } else { $script:fail++; "FAIL $What`n     got:  $Got`n     want: $Want" } }
 function Groups($Signs) { (@($Signs) | ForEach-Object { $_.g } | Sort-Object -Unique) -join ',' }
 
+$broken = @(Get-ChildItem $root -Recurse -Filter *.ps1 | ForEach-Object { $e = $null; [void][Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e); if ($e) { "$($_.Name) line $($e[0].Extent.StartLineNumber): $($e[0].Message)" } })
+Check 'every script can be read' ($broken -join ', ') ''
 Check 'nothing is defined twice' ($twice -join ',') ''
 # For PowerShell $Name and $name are the same thing. Using both on purpose has gone wrong more than once
 $trees = @(Get-ChildItem $engine -Filter *.ps1 | ForEach-Object { [Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$null) }); $wide = @{}; $clash = @{}

@@ -202,6 +202,10 @@ function Find-Startup {
     while ($look.Count) { $t = $look.Dequeue(); foreach ($n in Get-SubKeys $t) { $look.Enqueue("$t\$n") }; if ($t -ne $tree -and (Get-Reg $t 'Id') -and $null -eq (Get-Reg $t 'SD')) { Add-Finding "hidden-task:$t" 'Danger' 'A scheduled task hides itself from Windows' $t.Substring($tree.Length) @('its permissions were removed so that no list shows it', 'only malware does this') 'run Microsoft Defender Antivirus (offline scan), and treat this PC as broken into' } }
     foreach ($v in Get-Values 'HKLM\SOFTWARE\Microsoft\NetSh') { Add-Start 'is loaded by a Windows network tool' "`"$(if ($v.Data -match '\\') { $v.Data } else { "$Win\System32\$($v.Data)" })`"" @{ type = 'reg-remove'; key = 'HKLM\SOFTWARE\Microsoft\NetSh'; name = $v.Name } }
     foreach ($n in Get-SubKeys 'HKLM\SOFTWARE\Microsoft\Active Setup\Installed Components') { $p = Get-Reg "HKLM\SOFTWARE\Microsoft\Active Setup\Installed Components\$n" 'StubPath'; if ($p) { Add-Start 'runs the first time each user logs in' $p @{ type = 'reg-remove'; key = "HKLM\SOFTWARE\Microsoft\Active Setup\Installed Components\$n"; name = 'StubPath' } } }
+    foreach ($c in Get-SubKeys 'HKCU\Software\Classes') {
+        if ($c -match '^(ms-settings|mscfile|exefile|Folder|\.exe|CLSID|Interface|TypeLib|AppID|Local Settings|WOW6432Node|Applications|SystemFileAssociations|\*)$') { continue }
+        $k = "HKCU\Software\Classes\$c\shell\open\command"; $p = [string](Get-Reg $k ''); if ($p) { Add-Start "opens every $(Quote $c 40) link or file" $p @{ type = 'reg-remove'; key = $k; name = '' } }
+    }
     foreach ($c in 'ms-settings', 'mscfile', 'exefile', 'Folder', '.exe') { $k = "HKCU\Software\Classes\$c\shell\open\command"; $p = Get-Reg $k ''; if ($p) { Add-Start 'runs when something else is opened' $p @{ type = 'reg-remove'; key = $k; name = '' } 80 'hijacks a Windows feature to get admin rights without asking' 'trick' } }
     $p = Get-Reg 'HKCU\Environment' 'UserInitMprLogonScript'; Add-Start 'runs every time you log in, from a hidden setting' $p @{ type = 'reg-remove'; key = 'HKCU\Environment'; name = 'UserInitMprLogonScript' } 60 'uses a hidden login setting that home PCs never use' 'trick'
     $p = Get-Reg 'HKCU\Control Panel\Desktop' 'SCRNSAVE.EXE'; if ($p) { Add-Start 'runs as the screen saver' $p @{ type = 'reg-remove'; key = 'HKCU\Control Panel\Desktop'; name = 'SCRNSAVE.EXE' } }
@@ -244,9 +248,9 @@ function Find-Startup {
         $x = $Started[$key]; $isFile = $key -notlike 'command: *'
         # For "look": everything except what Windows itself brought
         $sig = if ($isFile) { Get-Signature $key } else { @{ signer = '' } }
-        foreach ($l in $x.links) { if ($State.starts.Count -lt 150 -and (-not $isFile -or [IO.File]::Exists($key)) -and -not (Test-Ordinary $key $l $sig) -and ($isFile -or $l.say -notmatch 'service .* fails' -or $l.line -match '[\\/]')) { $State.starts += @{ key = $key; say = $l.say; line = $l.line; do = $l.do; maker = $(if ($sig.status -eq 'Valid') { $sig.signer } else { '' }); at = $(if ($isFile) { [IO.File]::GetCreationTimeUtc($key).Ticks } else { 0 }) } } }
+        foreach ($l in $x.links) { if ($State.starts.Count -lt 150 -and (-not $isFile -or [IO.File]::Exists($key) -or $l.say -match '^opens every "(mailto|https?|tel|ftp)"') -and -not (Test-Ordinary $key $l $sig) -and ($isFile -or $l.say -notmatch 'service .* fails' -or $l.line -match '[\\/]')) { $State.starts += @{ key = $key; say = $l.say; line = $l.line; do = $l.do; maker = $(if ($sig.status -eq 'Valid') { $sig.signer } else { '' }); at = $(if ($isFile) { [IO.File]::GetCreationTimeUtc($key).Ticks } else { 0 }) } } }
         if ($isFile -and -not [IO.File]::Exists($key)) {
-            if (-not $x.signs) { $gone += @($x.links | Where-Object { $_.do.type -in 'reg-remove', 'task-off' -and $_.line -notmatch '(?i)windowsapps|%' }); continue }
+            if (-not $x.signs) { $gone += @($x.links | Where-Object { $_.say -notlike 'opens every*' -and ($_.do.type -in 'reg-remove', 'task-off' -or $_.do.path -like '*.lnk') -and $_.line -notmatch '(?i)windowsapps|%' }); if (-not @($x.links | Where-Object { $_.say -match '^opens every "(mailto|https?|tel|ftp)"' })) { continue } }
         }
         elseif ($isFile) {
             $sig = Get-Signature $key; $ok = $sig.status -in 'Valid', 'unknown'
@@ -448,7 +452,7 @@ function Find-Browser {
         if (-not $d) { continue }
         foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter *.lnk -File)) {
             $l = Read-Shortcut $f.FullName
-            if ($l.target -match '(?i)\\(chrome|msedge|brave|firefox|opera|vivaldi|launcher)\.exe$' -and $l.args -match '(?i)--load-extension|--proxy-|--disable-web-security|--remote-debugging-port|(?<!--app=)(?<!=)\bhttps?://') { Add-Finding "shortcut:$($f.FullName)" 'Suspicious' 'A browser shortcut has been tampered with' "$($f.Name) -> $($l.args)" @('it opens the browser on a page, or with an add-on, that you did not choose') 'quarantine the shortcut. Can be undone. Make a new one from the Start menu' @(@{ type = 'quarantine'; path = $f.FullName }) }
+            if ($l.target -match '(?i)\\(chrome|msedge|brave|firefox|opera|vivaldi|launcher)\.exe$' -and ($l.args -match '(?i)--load-extension|--proxy-|--disable-web-security|--remote-debugging-port' -or ($l.args -match '(?i)(?<!--app=)(?<!=)\bhttps?://' -and $f.BaseName -match '(?i)chrome|edge|brave|firefox|opera|vivaldi|browser|internet'))) { Add-Finding "shortcut:$($f.FullName)" 'Suspicious' 'A browser shortcut has been tampered with' "$($f.Name) -> $($l.args)" @('it opens the browser on a page, or with an add-on, that you did not choose') 'quarantine the shortcut. Can be undone. Make a new one from the Start menu' @(@{ type = 'quarantine'; path = $f.FullName }) }
         }
     }
     $pushy = @($pushy | Select-Object -Unique | Where-Object { $_ -notmatch '(^|\.)(google|youtube|whatsapp|facebook|messenger|instagram|x|twitter|linkedin|slack|microsoft|office|outlook|live|teams|discord|telegram|reddit|github|zoom|notion|spotify)\.(com|org|us|so)$' })

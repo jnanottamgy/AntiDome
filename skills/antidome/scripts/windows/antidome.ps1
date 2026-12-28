@@ -22,7 +22,7 @@ $ProgressPreference = 'SilentlyContinue'
 $PSModuleAutoLoadingPreference = 'None'
 $env:PSModulePath = "$PSHOME\Modules;$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
 function Use([string[]]$Modules) {
-    foreach ($m in $Modules) { if (-not (Get-Module $m)) { foreach ($d in "$PSHOME\Modules", "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules") { if ([IO.Directory]::Exists("$d\$m")) { Import-Module ([IO.Directory]::GetFiles("$d\$m", "$m.psd1", 'AllDirectories')[0]); break } } } }
+    foreach ($m in $Modules) { if (-not (Get-Module $m)) { foreach ($d in "$PSHOME\Modules", "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules") { if ([IO.Directory]::Exists("$d\$m")) { Import-Module ([IO.Directory]::GetFiles("$d\$m", "$m.psd1", 'AllDirectories')[0]) -WarningAction SilentlyContinue; break } } } }
 }
 Use Microsoft.PowerShell.Utility, Microsoft.PowerShell.Management, Microsoft.PowerShell.Security, CimCmdlets
 try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }

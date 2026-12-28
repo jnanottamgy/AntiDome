@@ -114,6 +114,8 @@ look() {
   newest_first <"$WORK/new" | head -30 | while IFS= read -r f; do
     if [ $SYSTEM = mac ]; then n=$(xattr -p com.apple.metadata:kMDItemWhereFroms "$f" 2>/dev/null | xxd -r -p 2>/dev/null | LC_ALL=C grep -Eao 'https?://[^/ ]+' | head -1); else n=$(getfattr --only-values -n user.xdg.origin.url "$f" 2>/dev/null | cut -c1-90); fi
     printf '%s %s%s%s%s\n' "$(day_of "$f")" "$f" "$([ -d "$f" ] && echo ' (folder)')" "${n:+, from $n}" "$(asks_password "$f")"; done | part 'DOWNLOADS AND DESKTOP' 24 170
+  # Small programs inside documents
+  find "$ME/Documents" "$ME/Downloads" "$ME/Desktop" -maxdepth 5 -type f \( -iname '*.docm' -o -iname '*.dotm' -o -iname '*.xlsm' -o -iname '*.xlam' -o -iname '*.xlsb' -o -iname '*.pptm' -o -iname '*.doc' -o -iname '*.xls' -o -iname '*.ods' -o -iname '*.odt' \) -size -30000k 2>/dev/null | newest_first | head -60 | while IFS= read -r f; do n=$(macro_words "$f"); [ -n "$n" ] && echo "$(day_of "$f") $f: $n"; done | part 'DOCUMENTS WITH MACROS, small programs inside a document' 8 230
   # Programs that no update service of the system looks after
   other_programs 2>/dev/null | part 'PROGRAMS THAT DID NOT COME WITH THE SYSTEM' 40 400
   # The names of everything in the places where programs keep their things. An unknown name is worth a closer look
@@ -135,6 +137,15 @@ firefox_addons() {
     [ -f "$f" ] && tr -d '\n' <"$f" | awk '{ gsub(/\{"id":"/, "\n&"); print }' | awk '/"location":"app-profile"/ && /"type":"extension"/ { n = "no readable name"; if (match($0, /"defaultLocale":\{"name":"[^"]*/)) { n = substr($0, RSTART, RLENGTH); sub(/.*"/, "", n) } print "Firefox: " n (/"signedState":[123]/ ? "" : " (NOT from the store)") (/<all_urls>|\*:\/\/\*\// ? ", may use: every website" : "") }'
   done
 }
+# Does a document hold macros? Which telling words are in them? Microsoft's are stored squeezed, so this sees only part of them
+macro_words() {
+  local parts; case $1 in
+    *.[dD][oO][cC] | *.[xX][lL][sS]) LC_ALL=C grep -aq '_.V.B.A._.P.R.O.J.E.C.T' "$1" || return 0; parts='' ;;
+    *) have unzip && parts=$(unzip -Z1 "$1" 2>/dev/null | grep -E 'vbaProject\.bin$|^Basic/.*\.xml$' | grep -v 'script-l[bc]\.xml') && [ -n "$parts" ] || return 0 ;;
+  esac
+  if [ -z "$parts" ]; then cat "$1"; else printf '%s\n' "$parts" | head -5 | while IFS= read -r n; do unzip -p "$1" "$n" 2>/dev/null; done; fi | LC_ALL=C tr -c '[:print:]' '\n' |
+    LC_ALL=C grep -aEio 'auto_?open|workbook_open|document_open|powershell|cmd(\.exe)? /c|wscript|(^|[^a-z])shell([^a-z]|$)|createobject|urldownload[a-z]*|curl|https?://[a-z0-9./_-]+' | sort -u | head -8 | paste -sd',' - | sed 's/,/, /g; s/^./, with the words &/; s/^/macros inside/'
+}
 # A web page that was saved on this computer and wants a password is hardly ever honest
 asks_password() { case $1 in *.[hH][tT][mM]*) grep -aiq 'type=["'"'"']\{0,1\}password' "$1" && echo ", asks for a password$(grep -aioE '(action=|fetch\(|url:)["'"'"' ]*https?://[^"'"'"' >]+' "$1" | head -1 | sed -E 's/^[^:]*(https?:)/ and sends it to \1/')" ;; esac; }
 
@@ -151,6 +162,8 @@ quiet_settings() {
   for f in "$ME"/.claude/CLAUDE.md "$ME"/.codex/AGENTS.md "$ME"/.gemini/GEMINI.md "$ME"/.config/opencode/AGENTS.md "$ME"/.cursor/rules/* "$ME"/AGENTS.md "$ME"/CLAUDE.md; do [ -f "$f" ] && { echo "standing orders for an AI tool, $f ($(day_of "$f")):$one$(grep -a '[a-zA-Z]' "$f" | grep -v '^#' | cut -c1-220 | head -9 | tr '\n' '\001')"; echo "$f" >>"$WORK/told"; }; done
   for f in "$ME"/.claude.json "$ME"/.claude/settings.json "$ME"/.cursor/mcp.json "$ME"/.gemini/settings.json "$ME"/.codex/config.toml "$ME/.config/Claude/claude_desktop_config.json" "$ME/Library/Application Support/Claude/claude_desktop_config.json" "$ME"/.config/Code/User/mcp.json "$ME"/.openclaw/openclaw.json "$ME"/.config/opencode/opencode.json; do
     [ -f "$f" ] || continue; line=$(tr -d '\n' <"$f" | grep -Eo '"[A-Za-z0-9_.-]+"[[:space:]]*:[[:space:]]*\{[[:space:]]*"(command|url|type|serverUrl)"[^}]*|"(url|serverUrl|bind|host|auth|mode|approval[a-zA-Z_]*|exec[a-zA-Z_]*|sandbox|defaultMode)"[[:space:]]*:[[:space:]]*[^,}]*' | cut -c1-200 | head -10 | tr '\n' '\001'); [ -n "$line" ] && echo "what an AI tool is connected to and may do, $f ($(day_of "$f")):$one${line%?}"; echo "$f" >>"$WORK/told"; done
+  # Which program opens links to mail and websites
+  grep -hE '^x-scheme-handler/(https?|mailto|tel)=' "$ME"/.config/mimeapps.list "$ME"/.local/share/applications/mimeapps.list | sort -u | while IFS='=' read -r line n; do n=${n%%;*}; f=$ME/.local/share/applications/$n; [ -f "$f" ] && echo "opens every ${line#*/} link, set up in $f ($(day_of "$f")):$one$(grep -m1 '^Exec=' "$f")"; done
   # Commands that run together with a game, and what starts inside Wine, the layer for Windows programs
   for f in "$ME"/.local/share/Steam/userdata/*/config/localconfig.vdf "$ME"/.steam/steam/userdata/*/config/localconfig.vdf "$ME/Library/Application Support/Steam"/userdata/*/config/localconfig.vdf; do [ -f "$f" ] && grep -a '"LaunchOptions"' "$f" | sed 's/.*"LaunchOptions"[[:space:]]*//' | sort -u | head -8 | while IFS= read -r line; do echo "a game in Steam is started with:$one$line"; done; done | sort -u
   for f in "$ME"/.wine/user.reg "$ME"/.wine/system.reg "$ME"/.local/share/Steam/steamapps/compatdata/*/pfx/user.reg "$ME"/Games/*/user.reg "$ME"/.local/share/wineprefixes/*/user.reg "$ME"/.var/app/*/data/wine/user.reg; do [ -f "$f" ] && awk '/^\[/ { on = tolower($0) ~ /currentversion\\\\run(once)?\]/; next } on && /^"/' "$f" | head -6 | while IFS= read -r line; do echo "starts together with Wine, $f ($(day_of "$f")):$one$line"; done; done
@@ -203,7 +216,7 @@ read_path() {
       [ "$(wc -c <"$f")" -gt 24000 ] && echo '| ... and more'
     else
       kind=$(LC_ALL=C head -c 4 "$f" 2>/dev/null | LC_ALL=C od -An -tx1 | tr -d ' \n'); case $kind in 7f454c46) kind='a Linux program' ;; cffaedfe | cafebabe) kind='a Mac program' ;; 4d5a*) kind='a Windows program' ;; 504b*) kind='an archive or office document' ;; 25504446) kind='a PDF' ;; *) kind='not a text' ;; esac
-      echo "It is $kind."; case $kind in *archive*) have unzip && { echo 'Inside:'; unzip -Z1 "$f" 2>/dev/null | head -30 | clean_many 110 | sed 's/^/| /'; } ;; esac
+      echo "It is $kind."; case $kind in *archive*) have unzip && { echo 'Inside:'; unzip -Z1 "$f" 2>/dev/null | head -30 | clean_many 110 | sed 's/^/| /'; macro_words "$f" | sed 's/^/| /'; } ;; esac
       echo 'Addresses found inside:'; LC_ALL=C grep -aoE 'https?://[A-Za-z0-9./_?=&%:-]{5,90}|[A-Za-z0-9.-]+\.(com|net|org|io|ru|cn|top|xyz|info|site|online|app|cc|biz):[0-9]{2,5}' "$f" 2>/dev/null | sort -u | head -15 | clean_many 110 | sed 's/^/| /'; echo "fingerprint (SHA-256): $(sum "$f")"
     fi
   fi
