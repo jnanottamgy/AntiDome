@@ -99,6 +99,9 @@ look() {
     done < <(find "$home" -maxdepth 5 -path '*/Extensions/*/manifest.json' -type f 2>/dev/null)
   done < <(browser_homes); firefox_addons; } | sort -u | part 'BROWSER ADD-ONS' 25 150
 
+  # Add-ons of code editors have all the rights of the user
+  for d in "$ME"/.vscode/extensions "$ME"/.cursor/extensions "$ME"/.windsurf/extensions "$ME"/.vscode-oss/extensions; do [ -d "$d" ] && printf '%s:\001%s\n' "$d" "$(LC_ALL=C ls -t "$d" | grep -v '^extensions.json$\|^\.' | head -50 | paste -sd, - | sed 's/,/, /g')"; done | part 'CODE EDITOR ADD-ONS, newest first' 4 900
+
   # Settings that can quietly forward, redirect or run something. Few people ever look at these
   quiet_settings 2>/dev/null | part 'QUIET SETTINGS' 26 520
   # The system's own settings that somebody changed or added
@@ -107,10 +110,10 @@ look() {
 
   # What was put here lately, outside of ordinary work, newest first
   find "$ME"/.[!.]* "$ME/Library/Application Support" "$ME/Library/LaunchAgents" "$ME/bin" -maxdepth 6 \( -name node_modules -o -name .git -o -name .cache -o -name '*Cache*' -o -name '*cache' -o -name site-packages -o -name .npm -o -name .cargo -o -name .rustup -o -name .antidome -o -name antidome -o -name Trash -o -name .Trash -o -name globalStorage -o -name workspaceStorage -o -name History -o -name 'Local Storage' -o -name IndexedDB -o -name 'Service Worker' -o -name Logs -o -name logs -o -name Pictures -o -name Photos -o -name Music -o -name Extensions -o -name extensions -o -name marketplaces -o -name .nvm -o -name .pyenv -o -name .rbenv -o -name .sdkman -o -name .oh-my-zsh -o -name projects -o -name todos -o -name shell-snapshots -o -name Containers -o -name 'Group Containers' \) -prune -o -type f -mtime -45 -size -300k \
-    \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.json' -o -name '*.toml' -o -name '*.y*ml' -o -name '*.conf' -o -name '*.cfg' -o -name '*.ini' -o -name '*.desktop' -o -name '*.service' -o -name '*.timer' -o -name '*.plist' -o -name '*.xba' -o -name '*.dat' -o -name '*.md' -o -name '.*rc' -o -name '.*profile' -o -name '*.rules' \) -print 2>/dev/null | head -3000 >"$WORK/new"
+    \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.lua' -o -name '*.json' -o -name '*.toml' -o -name '*.y*ml' -o -name '*.conf' -o -name '*.cfg' -o -name '*.ini' -o -name '*.desktop' -o -name '*.service' -o -name '*.timer' -o -name '*.plist' -o -name '*.xba' -o -name '*.dat' -o -name '*.md' -o -name '.*rc' -o -name '.*profile' -o -name '*.rules' \) -print 2>/dev/null | head -3000 >"$WORK/new"
   newest_first <"$WORK/new" | grep -vxFf "$WORK/told" | head -40 | while IFS= read -r f; do n=$(telling "$f" 4); printf '%s %s%s\n' "$(day_of "$f")" "$f" "${n:+:$(printf '\001')${n%?}}"; done | part 'OTHER SETTINGS AND SCRIPTS CHANGED IN THE LAST 45 DAYS' 20 230
   # Things that arrived: programs, web pages, archives, folders. Where from, if the system remembers
-  find "$ME/Downloads" "$ME/Desktop" -mindepth 1 -maxdepth 2 ! -name '.DS_Store' \( \( -type d ! -path "$ME/D*/*/*" \) -o -type f \( -iname '*.htm*' -o -iname '*.exe' -o -iname '*.msi' -o -iname '*.dmg' -o -iname '*.pkg' -o -iname '*.deb' -o -iname '*.rpm' -o -iname '*.appimage' -o -iname '*.sh' -o -iname '*.command' -o -iname '*.py' -o -iname '*.jar' -o -iname '*.desktop' -o -iname '*.iso' -o -iname '*.zip' -o -iname '*.rar' -o -iname '*.7z' -o -iname '*.js' -o -iname '*.vbs' -o -iname '*.hta' -o -iname '*.lnk' -o -iname '*.url' -o -iname '*.docm' -o -iname '*.xlsm' -o -iname '*.txt' -o -perm -0100 \) \) -print 2>/dev/null | head -400 >"$WORK/new"
+  find "$ME/Downloads" "$ME/Desktop" -mindepth 1 -maxdepth 2 ! -name '.DS_Store' \( \( -type d ! -path "$ME/D*/*/*" \) -o -type f \( -iname '*.htm*' -o -iname '*.exe' -o -iname '*.msi' -o -iname '*.dmg' -o -iname '*.pkg' -o -iname '*.deb' -o -iname '*.rpm' -o -iname '*.appimage' -o -iname '*.sh' -o -iname '*.command' -o -iname '*.py' -o -iname '*.jar' -o -iname '*.desktop' -o -iname '*.iso' -o -iname '*.zip' -o -iname '*.rar' -o -iname '*.7z' -o -iname '*.js' -o -iname '*.vbs' -o -iname '*.hta' -o -iname '*.lnk' -o -iname '*.url' -o -iname '*.docm' -o -iname '*.xlsm' -o -iname '*.eml' -o -iname '*.msg' -o -iname '*.txt' -o -perm -0100 \) \) -print 2>/dev/null | head -400 >"$WORK/new"
   newest_first <"$WORK/new" | head -30 | while IFS= read -r f; do
     if [ $SYSTEM = mac ]; then n=$(xattr -p com.apple.metadata:kMDItemWhereFroms "$f" 2>/dev/null | xxd -r -p 2>/dev/null | LC_ALL=C grep -Eao 'https?://[^/ ]+' | head -1); else n=$(getfattr --only-values -n user.xdg.origin.url "$f" 2>/dev/null | cut -c1-90); fi
     printf '%s %s%s%s%s\n' "$(day_of "$f")" "$f" "$([ -d "$f" ] && echo ' (folder)')" "${n:+, from $n}" "$(asks_password "$f")"; done | part 'DOWNLOADS AND DESKTOP' 24 170
@@ -118,6 +121,9 @@ look() {
   find "$ME/Documents" "$ME/Downloads" "$ME/Desktop" -maxdepth 5 -type f \( -iname '*.docm' -o -iname '*.dotm' -o -iname '*.xlsm' -o -iname '*.xlam' -o -iname '*.xlsb' -o -iname '*.pptm' -o -iname '*.doc' -o -iname '*.xls' -o -iname '*.ods' -o -iname '*.odt' \) -size -30000k 2>/dev/null | newest_first | head -60 | while IFS= read -r f; do n=$(macro_words "$f"); [ -n "$n" ] && echo "$(day_of "$f") $f: $n"; done | part 'DOCUMENTS WITH MACROS, small programs inside a document' 8 230
   # Programs that no update service of the system looks after
   other_programs 2>/dev/null | part 'PROGRAMS THAT DID NOT COME WITH THE SYSTEM' 40 400
+  # What fills the disk
+  find "$ME" -xdev -type f -size +700000k 2>/dev/null | head -200 >"$WORK/big"
+  [ -s "$WORK/big" ] && tr '\n' '\000' <"$WORK/big" | xargs -0 du -m 2>/dev/null | sort -rn | head -6 | while read -r n f; do echo "$((n / 1024)).$((n % 1024 * 10 / 1024)) GB, last changed $(day_of "$f"): $f"; done | part 'BIGGEST FILES' 6
   # The names of everything in the places where programs keep their things. An unknown name is worth a closer look
   for d in "$ME" "$ME/.config" "$ME/.local/share" "$ME/Library/Application Support"; do
     [ -d "$d" ] || continue; line=$(LC_ALL=C ls -At "$d" 2>/dev/null | grep -Evx 'Desktop|Documents|Downloads|Music|Pictures|Public|Templates|Videos|Movies|Library|\.(bash_history|bash_logout|bashrc|bash_profile|profile|zshrc|zsh_history|zsh_sessions|cache|config|local|ssh|antidome|agents|sudo_as_admin_successful|DS_Store|Trash|CFUserTextEncoding|lesshst|viminfo|wget-hsts|localized)|com\.apple\..*|AddressBook|CallHistory.*|CloudDocs|Knowledge|Animoji|FaceTime|icdd|icloudmail.*|SyncServices|CrashReporter|DifferentialPrivacy|FileProvider|App Store|Apple|iCloud|locationaccessstored|videosubscriptionsd|identityservicesd|tipsd|homeenergyd|networkserviceproxy|contactsd|baseband.*|privatecloudcomputed|accountsd|default\.store.*' | head -60 | tr '\n' '\001'); [ -n "$line" ] && printf '%s:\001%s\n' "$d" "${line%?}"
@@ -147,7 +153,7 @@ macro_words() {
     LC_ALL=C grep -aEio 'auto_?open|workbook_open|document_open|powershell|cmd(\.exe)? /c|wscript|(^|[^a-z])shell([^a-z]|$)|createobject|urldownload[a-z]*|curl|https?://[a-z0-9./_-]+' | sort -u | head -8 | paste -sd',' - | sed 's/,/, /g; s/^./, with the words &/; s/^/macros inside/'
 }
 # A web page that was saved on this computer and wants a password is hardly ever honest
-asks_password() { case $1 in *.[hH][tT][mM]*) grep -aiq 'type=["'"'"']\{0,1\}password' "$1" && echo ", asks for a password$(grep -aioE '(action=|fetch\(|url:)["'"'"' ]*https?://[^"'"'"' >]+' "$1" | head -1 | sed -E 's/^[^:]*(https?:)/ and sends it to \1/')" ;; esac; }
+asks_password() { case $1 in *.[eE][mM][lL]) echo ", a saved e-mail from $(grep -aim1 '^from:' "$1" | cut -c6-90 | tr -d '\r')$(grep -aoiE 'https?://[^/"<> ]+' "$1" | sort -u | head -2 | paste -sd' ' - | sed 's/^./, links to &/')" ;; *.[hH][tT][mM]*) grep -aiq 'type=["'"'"']\{0,1\}password' "$1" && echo ", asks for a password$(grep -aioE '(action=|fetch\(|url:)["'"'"' ]*https?://[^"'"'"' >]+' "$1" | head -1 | sed -E 's/^[^:]*(https?:)/ and sends it to \1/')" ;; esac; }
 
 quiet_settings() {
   local f line one; one=$(printf '\001')

@@ -66,6 +66,7 @@ function Write-Look {
             elseif ($f -like '*\.claude\*') { $x = @([regex]::Matches($t, '"command"\s*:\s*"((?:[^"\\]|\\.)*)') | Select-Object -First 3 | ForEach-Object { $_.Groups[1].Value }) -join '; '; if ($x) { "an AI tool runs this here: $x" } } else { (Get-Telling $f 3).Replace([string][char]1, '; ') }
             if ($say) { $AlreadySaid[$f] = 1; "$f ($(Get-Date1 $f)):$One$say" } }) 12 330
     Write-Part 'BROWSER ADD-ONS' @($State.addons | Sort-Object -Unique) 25 150
+    Write-Part 'CODE EDITOR ADD-ONS, newest first' @(foreach ($d in "$u\.vscode\extensions", "$u\.cursor\extensions", "$u\.windsurf\extensions") { if ([IO.Directory]::Exists($d)) { $n = @(Get-ChildItem -LiteralPath $d -Directory | Where-Object { $_.Name -notlike '.*' } | Sort-Object CreationTime -Descending | Select-Object -First 50 | ForEach-Object { $_.Name }); if ($n) { "${d}:$One$($n -join ', ')" } } }) 4 900
     Write-Part 'QUIET SETTINGS' @(Get-QuietSettings) 30 480
     $new = @($State.fresh | ForEach-Object { ($_ -split '\|', 3)[2] } | Where-Object { $_ -and -not $AlreadySaid[$_] -and [IO.File]::Exists($_) } | Select-Object -First 25)
     Write-Part 'OTHER SETTINGS AND SCRIPTS CHANGED IN THE LAST 45 DAYS' @($new | ForEach-Object { $t = Get-Telling $_ 4; "$(Get-Date1 $_) $_$(if ($t) { ":$One$t" })" }) 20 230
@@ -76,6 +77,7 @@ function Write-Look {
     Write-Part 'DOWNLOADS AND DESKTOP' @($came | Select-Object -First 30 | ForEach-Object {
             $more = ''; if ($_.PSIsContainer) { $more = ' (folder)' } elseif ($_.Extension -eq '.lnk') { $s = Read-Shortcut $_.FullName; $more = " -> $($s.target) $($s.args)" } else {
                 $web = "$(@(Get-Content -LiteralPath $_.FullName -Stream Zone.Identifier) -match '^(HostUrl|ReferrerUrl)=https?://' | Select-Object -First 1)" -replace '^\w+=', ''; if ($web) { $more = ", from $(if ($web.Length -gt 90) { $web.Substring(0, 90) } else { $web })" }
+                if ($_.Extension -eq '.eml') { $t = Get-Small $_.FullName; if ($t -match '(?im)^from:\s*(.{1,90})') { $more += ", a saved e-mail from $($Matches[1].Trim())" }; $to = @([regex]::Matches($t, '(?i)https?://[^/"<> \r\n]+') | ForEach-Object { $_.Value } | Select-Object -Unique -First 2); if ($to) { $more += ", links to $($to -join ' ')" } }
                 if ($_.Extension -match '^\.html?$') { $t = Get-Small $_.FullName; if ($t -match 'type=["'']?password') { $more += ', asks for a password'; if ($t -match '(?i)(action=|fetch\(|url:)["'' ]*(https?://[^"'' >]+)') { $more += " and sends it to $($Matches[2])" } } } }
             "$(Get-Date1 $_.FullName) $($_.FullName)$more" }) 30 200
 
@@ -87,6 +89,7 @@ function Write-Look {
     Write-Part 'INSTALLED PROGRAMS, newest first (which are far out of date, unwanted or fake?)' @($apps | ForEach-Object { "$($_.name)$(if ($_.version -and $_.name -notlike "*$($_.version)*") { " $($_.version)" })$(if ($_.maker) { ", by $($_.maker)" })$(if ($_.date -match '^(\d{4})(\d\d)(\d\d)$') { ", $($Matches[1])-$($Matches[2])-$($Matches[3])" })" }) 60 110
     $store = @(Get-SubKeys 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages' | Where-Object { $_ -notmatch '^(Microsoft|MicrosoftWindows|MicrosoftCorporationII|Windows|windows\.|NcsiUwpApp|c5e2524a|[0-9a-f-]{36}|E2A4F912|F46D4000|1527c705)' } | ForEach-Object { ($_ -split '_')[0, 1] -join ' ' } | Select-Object -Unique)
     if ($store) { Write-Part 'FROM THE MICROSOFT STORE' @($store -join ', ') 1 700 }
+    Write-Part 'BIGGEST FILES' @($State.big | ForEach-Object { $size, $f = $_ -split '\|', 2; "$([Math]::Round([long]$size / 1gb, 1)) GB, last changed $(Get-Date1 $f): $f" }) 6
     # The names of everything in the places where programs keep their things. An unknown name is worth a closer look
     Write-Part 'NAMES OF WHAT ELSE IS THERE, newest first (read the ones you cannot place)' @(foreach ($d in $u, $r, $l, "$l\Programs", $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData, 'C:\') { if ($d -and [IO.Directory]::Exists($d)) { $n = @(Get-ChildItem -LiteralPath $d -Force | Where-Object { $_.Name -notmatch '^(Temp|Packages|Microsoft.*|Windows.*|Package Cache|regid\..*|\$.*|\.antidome|antidome|ConnectedDevicesPlatform|Comms|D3DSCache|PlaceholderTileLogoFolder|Publishers|VirtualStore|System Volume Information|Recovery|PerfLogs|USOPrivate|USOShared|SoftwareDistribution|ssh|Downloads|Documents|Desktop|Pictures|Music|Videos|Favorites|Links|Contacts|Searches|Saved Games|OneDrive.*|AppData|3D Objects|Application Data|Cookies|Local Settings|My Documents|NetHood|PrintHood|Recent|SendTo|Start Menu|Templates|ntuser.*|desktop\.ini|IconCache\.db|History|Temporary Internet Files|Common Files|Internet Explorer|ModifiableWindowsApps|Reference Assemblies|Documents and Settings|Program Files.*|ProgramData|Users|Intel|(pagefile|swapfile|hiberfil|DumpStack.*)\.(sys|log.*)|bootTel\.dat|MSBuild|dotnet|Uninstall Information|\.agents)$' } | Sort-Object CreationTime -Descending | Select-Object -First 45 | ForEach-Object { $_.Name }); if ($n) { "${d}:$One$($n -join $One)" } } }) 8 700
     # Logs that keep complaining: backups that fail, jobs that cannot reach something
@@ -105,7 +108,7 @@ function Get-MacroWords([string]$Path) {
     $t = [Text.Encoding]::GetEncoding(28591).GetString($b); $words = @([regex]::Matches($t, '(?i)auto_?open|workbook_open|document_open|powershell|cmd(\.exe)? /c|wscript|\bshell\b|createobject|urldownload\w*|https?://[\w./-]+') | ForEach-Object { $_.Value } | Select-Object -Unique -First 8)
     "macros inside$(if ($words) { ", with the words $($words -join ', ')" })"
 }
-$Arrivals = '(?i)\.(html?|exe|msi|msix|appx|scr|com|bat|cmd|ps1|vbs|vbe|js|jse|wsf|hta|jar|iso|img|zip|rar|7z|lnk|url|docm|xlsm|pptm|one|txt|reg|dll|apk|py)$'
+$Arrivals = '(?i)\.(html?|exe|msi|msix|appx|scr|com|bat|cmd|ps1|vbs|vbe|js|jse|wsf|hta|jar|iso|img|zip|rar|7z|lnk|url|docm|xlsm|pptm|one|eml|msg|txt|reg|dll|apk|py)$'
 
 # Settings that can quietly forward, redirect or run something. Few people ever look at these
 function Get-QuietSettings {

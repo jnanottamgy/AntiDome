@@ -598,6 +598,7 @@ $Walker = {
                     $queue.Push($f.FullName); continue
                 }
                 if ($tells -and $f.LastWriteTimeUtc -gt $since -and $f.Length -lt 3mb -and $rxSetting.IsMatch($f.Name)) { $hits.Enqueue("$(if ($f.Extension -eq '.log') { 'log' } else { 'new' })|$($f.LastWriteTimeUtc.Ticks)|$($f.FullName)") }
+                if ($f.Length -gt 700mb -and $f.Name -notmatch '^(pagefile|swapfile|hiberfil)\.sys$') { $hits.Enqueue("big|$($f.Length)|$($f.FullName)") }
                 if ($rxTrap.IsMatch($f.FullName)) { $hits.Enqueue("trap|0|$($f.FullName)") }
                 $files++; $bytes += $f.Length; $e = $f.Extension; if ($e.Length -lt 3) { continue }; $e = $e.Substring(1)
                 if ($rxProgram.IsMatch($e)) {
@@ -632,7 +633,7 @@ $Walker = {
 $RansomNote = '^[!_ .-]*(how[ _-]?to[ _-]?(decrypt|recover|restore|get)|decrypt[ _-]?(instructions?|files?|info|me)|recover(y)?[ _-]?(your[ _-]?|my[ _-]?)?(files?|data|instructions?)|restore[ _-]?(your[ _-]?|my[ _-]?)?files|your[ _-]?files[ _-]?(are|have)|read[ _-]?me[ _-]?(for[ _-]?|to[ _-]?)?(decrypt|unlock|recover|restore|now)).*\.(txt|html?|hta|rtf|bmp|png)$'
 $PasswordList = '^((all|my|browser|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari)[ _-]?)*(passwords?|passwd|passes|cookies?|autofills?|(credit)?[ _-]?cards?|wallets?|seed[ _-]?phrases?|recovery[ _-]?(codes?|phrase)|discord[ _-]?tokens?|tokens?|logins?|user[ _-]?information|system[ _-]?info)([ _(-].*)?\.(txt|csv|log|json|docx?|xlsx?|rtf|odt|ods)$'
 $Notable = "^\.?(cursor|windsurf|cline)rules$|\.mdc$|^(claude|agents|gemini|copilot-instructions)\.md$|$RansomNote|$PasswordList"
-$Settings = '\.(ps1|psm1|bat|cmd|vbs|js|mjs|py|sh|json|toml|ya?ml|ini|cfg|conf|config|xml|dat|md|xba|log|npmrc|gitconfig|condarc|yarnrc)$'
+$Settings = '\.(ps1|psm1|bat|cmd|vbs|js|mjs|py|sh|lua|json|toml|ya?ml|ini|cfg|conf|config|xml|dat|md|xba|log|npmrc|gitconfig|condarc|yarnrc)$'
 $Dull = '\\(node_modules|\.git|[^\\]*cache[^\\]*|site-packages|packages|temp|tmp|inetcache|inetcookies|extensions|workspacestorage|globalstorage|history|local storage|indexeddb|service worker|marketplaces|projects|todos|downloads|desktop|documents|\.antidome|antidome|user data|crashpad|appcenter|squirrel[^\\]*|nuget|\.nuget|\.cargo|\.rustup|\.vscode[^\\]*|webex|microsoft\\(?!word|excel|outlook|office|addins|templates)[^\\]*)(\\|$)|^(?![a-z]:\\users\\[^\\]+\\(appdata\\(roaming|local)|\.[^\\]+)(\\|$))'
 $RiskyPlaces = '\\(downloads|desktop|temp)(\\|$)|\\users\\public(\\|$)|\\appdata\\(roaming|local)$|^[a-z]:\\programdata$|^[a-z]:\\$|\\start menu\\programs\\startup'
 
@@ -648,9 +649,9 @@ function Step-Walk([double]$For) {
         Invoke-Many @(1..16) $Walker @($queue, $hits, $open, $totals, $until, $Programs, $Scripts, $Disguise, $HiddenChars, $OddPlaces, $names, $skip, $RiskyPlaces, $Notable, $script:Famous, $script:NearFamous, [DateTime]::UtcNow.AddDays(-45), $Settings, $Dull) 16 ($For + 10)
         foreach ($t in @($totals.Values)) { $c = $t -split '\|'; $State.files += [long]$c[0]; $State.programs += [long]$c[1]; $State.bytes += [long]$c[2]; $State.shut += [int]$c[3] }
         foreach ($d in @($open.Keys)) { Add-Gap "The folder $(Quote $d 80)" 'the disk did not answer in time' }
-        $State.queue = @($queue.ToArray()); [Array]::Reverse($State.queue); $all = @($hits.ToArray()); $State.todo = @($State.todo) + @($all -notmatch '^(new|log|trap)\|')
+        $State.queue = @($queue.ToArray()); [Array]::Reverse($State.queue); $all = @($hits.ToArray()); $State.todo = @($State.todo) + @($all -notmatch '^(new|log|trap|big)\|')
         # For "look": settings and scripts that changed lately, and logs, newest first
-        $State.fresh = @(@($State.fresh) + @($all -like 'new|*') | Where-Object { $_ } | Sort-Object { [long]($_ -split '\|')[1] } -Descending | Select-Object -First 60); $State.traps = @(@($State.traps) + @($all -like 'trap|*' | ForEach-Object { ($_ -split '\|', 3)[2] }) | Where-Object { $_ -and $_ -notlike "$env:USERPROFILE\.claude\*" -and $_ -notmatch '\\(extensions|node_modules)\\' } | Select-Object -First 60); $State.logs = @(@($State.logs) + @($all -like 'log|*' | ForEach-Object { ($_ -split '\|', 3)[2] }) | Where-Object { $_ } | Select-Object -First 150)
+        $State.fresh = @(@($State.fresh) + @($all -like 'new|*') | Where-Object { $_ } | Sort-Object { [long]($_ -split '\|')[1] } -Descending | Select-Object -First 60); $State.traps = @(@($State.traps) + @($all -like 'trap|*' | ForEach-Object { ($_ -split '\|', 3)[2] }) | Where-Object { $_ -and $_ -notlike "$env:USERPROFILE\.claude\*" -and $_ -notmatch '\\(extensions|node_modules)\\' } | Select-Object -First 60); $State.big = @(@($State.big) + @($all -like 'big|*' | ForEach-Object { $_.Substring(4) }) | Where-Object { $_ } | Sort-Object { [long]($_ -split '\|')[0] } -Descending | Select-Object -First 6); $State.logs = @(@($State.logs) + @($all -like 'log|*' | ForEach-Object { ($_ -split '\|', 3)[2] }) | Where-Object { $_ } | Select-Object -First 150)
         if ($env:ANTIDOME_DEBUG) { [Console]::Error.WriteLine(('    walk: {0:n0}s planned, now at {1:n1}s, {2} files, {3} folders to go, {4} hits, {5} stuck' -f $For, $Clock.Elapsed.TotalSeconds, $State.files, $State.queue.Count, $State.todo.Count, $open.Count)) }
     }
     Step-Closer

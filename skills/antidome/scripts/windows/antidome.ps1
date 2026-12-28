@@ -300,7 +300,7 @@ function Start-Scan {
         # A new scan starts from nothing. Only the item numbers, what the user wants left alone and what can be undone are kept.
         $script:State = @{
             format = 1; next = $State.next; numbers = $State.numbers; left = $State.left; actions = $State.actions; before = $before; started = Now; finished = 0; first = 0; step = 0; machine = Get-Machine
-            findings = @{}; others = @{}; starts = @(); programsNow = @(); addons = @(); fresh = @(); logs = @(); traps = @(); suspects = @{}; good = @(); gaps = @{}; checked = @{}; queue = @(); todo = @(); walked = @(); files = 0; programs = 0; bytes = 0; shut = 0; drivers = 0
+            findings = @{}; others = @{}; starts = @(); programsNow = @(); addons = @(); fresh = @(); logs = @(); traps = @(); big = @(); suspects = @{}; good = @(); gaps = @{}; checked = @{}; queue = @(); todo = @(); walked = @(); files = 0; programs = 0; bytes = 0; shut = 0; drivers = 0
         }
     }
     Write-Time 'PC looked up'; $State.admin = $IsAdmin; Import-Rules; Write-Time 'rules read'
