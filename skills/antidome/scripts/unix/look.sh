@@ -189,7 +189,10 @@ changed_settings() {
 }
 other_programs() {
   local f n d how
-  if [ $SYSTEM = mac ]; then for f in /Applications/*.app "$ME"/Applications/*.app; do [ -d "$f" ] || continue; case $(vouch "$f") in apple) continue ;; esac; echo "${f##*/} $(plist "$f/Contents/Info.plist" CFBundleShortVersionString), from $(day_of "$f")"; done
+  if [ $SYSTEM = mac ]; then for f in /Applications/*.app "$ME"/Applications/*.app; do
+      [ -d "$f" ] || continue; how=''   # only reads who signed it. Checking every byte of a big app would take minutes
+      case $(plist "$f/Contents/Info.plist" CFBundleIdentifier) in com.apple.*) codesign -dvv "$f" 2>&1 | grep -Eq '^Authority=(Software Signing|Apple Mac OS Application Signing|Apple Code Signing)' && continue; how=', says it is from Apple but is not signed by them' ;; esac
+      echo "${f##*/} $(plist "$f/Contents/Info.plist" CFBundleShortVersionString), from $(day_of "$f")$how"; done
   elif have dpkg-query; then dpkg-query -W -f '${Package} ${Version}, made by ${Maintainer}\n' | grep -Eiv '@([a-z-]+\.)*(debian|ubuntu|canonical|launchpad)\.(org|com|net)>?$'
   elif have rpm; then rpm -qa --qf '%{NAME} %{VERSION}, made by %{VENDOR}\n' | grep -Eiv 'fedora|red hat|centos|suse|rocky|alma'; fi
   have snap && snap list | awk 'NR > 1 && $1 !~ /^(core|bare|snapd|gtk-|gnome-)/ { print $1 " " $2 " (snap by " $5 ")" }'; have flatpak && flatpak list --app --columns=name,version | sed 's/$/ (flatpak)/'
