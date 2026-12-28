@@ -40,11 +40,11 @@ if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSyste
 
 # ---------------------------------------------------------------- what was asked
 
-$Command = 'scan'; $Items = @(); $Target = @(); $Seconds = 90; $Yes = $false; $Leave = $false; $Fresh = $false; $AskAdmin = $false; $HomeDir = $env:ANTIDOME_HOME
+$Command = 'scan'; $Items = @(); $Targets = @(); $Seconds = 90; $Yes = $false; $Leave = $false; $Fresh = $false; $AskAdmin = $false; $HomeDir = $env:ANTIDOME_HOME
 $words = @($args | ForEach-Object { [string]$_ })
 for ($i = 0; $i -lt $words.Count; $i++) {
     switch -Regex ($words[$i]) {
-        '^(scan|look|read|show|plan|fix|undo|help)$' { if ($Command -eq 'read') { $Target += $words[$i] } else { $Command = $_.ToLower() }; break }
+        '^(scan|look|read|show|plan|fix|undo|help)$' { if ($Command -eq 'read') { $Targets += $words[$i] } else { $Command = $_.ToLower() }; break }
         '^#?(\d+)$' { $Items += [int]$Matches[1]; break }
         '^--?yes$' { $Yes = $true; break }
         '^--?leave$' { $Leave = $true; break }
@@ -52,7 +52,7 @@ for ($i = 0; $i -lt $words.Count; $i++) {
         '^--?admin$' { $AskAdmin = $true; break }
         '^--?seconds$' { $i++; $Seconds = [Math]::Max(15, [int]$words[$i]); break }
         '^--?home$' { $i++; $HomeDir = $words[$i]; break }
-        default { if ($Command -eq 'read' -or $_ -match '^(~|[a-zA-Z]:)[\\/]') { $Target += $words[$i] } else { "I don't know '$($words[$i])'. Use: scan, look, read PATH, show N, plan N, fix N [--yes | --leave], undo N."; exit 2 } }
+        default { if ($Command -eq 'read' -or $_ -match '^(~|[a-zA-Z]:)[\\/]') { $Targets += $words[$i] } else { "I don't know '$($words[$i])'. Use: scan, look, read PATH, show N, plan N, fix N [--yes | --leave], undo N."; exit 2 } }
     }
 }
 if ($Command -eq 'help') { Get-Content -LiteralPath $PSCommandPath -TotalCount 15 | ForEach-Object { $_ -replace '^# ?', '' }; exit 0 }
@@ -375,15 +375,15 @@ if ($Command -eq 'scan') {
     }
 }
 elseif ($Command -eq 'look') { $ErrorActionPreference = 'SilentlyContinue'; Use Microsoft.PowerShell.Diagnostics; Write-Look; $ErrorActionPreference = 'Stop'; Save-State }
-elseif ($Command -eq 'read') { $ErrorActionPreference = 'SilentlyContinue'; Read-All $Target; Save-Seen }
+elseif ($Command -eq 'read') { $ErrorActionPreference = 'SilentlyContinue'; Read-All $Targets; Save-Seen }
 else {
     if (-not $State.others) { $State.others = @{} }
     if ($Command -eq 'plan') { $Command = 'fix'; $Yes = $false; $Leave = $false }
-    foreach ($t in $Target) {   # a file that has no number yet gets one
+    foreach ($t in $Targets) {   # a file that has no number yet gets one
         $t = ($t -replace '^~', $env:USERPROFILE).Replace('/', '\').TrimEnd('\')
         if (Test-Path -LiteralPath $t) { $Items += Get-FileOffer $t; Save-State } else { "There is nothing at $(Quote $t)." }
     }
-    if (-not $Items -and -not $Target) { "Which one? For example: $Command 3" }
+    if (-not $Items -and -not $Targets) { "Which one? For example: $Command 3" }
     $NeedAdmin = @(); $first = $true
     foreach ($Item in $Items) {
         if (-not $first) { '' }; $first = $false

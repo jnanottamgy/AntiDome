@@ -10,7 +10,7 @@ foreach ($file in 'antidome.ps1', 'threats.ps1', 'look.ps1') {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $engine $file), [ref]$null, [ref]$null)
     foreach ($node in $ast.EndBlock.Statements) {
         $isFunction = $node -is [Management.Automation.Language.FunctionDefinitionAst]
-        $isSetting = $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -match '^\$(AiTalk|Programs|Scripts|Tools|Disguise|HiddenChars|OddPlaces|Locked|KnownInstallers|BigMakers|RiskyPlaces|NeverAsks|Stores|RansomNote|PasswordList|Notable|SearchSites|Secret|Keys|Telling|One|Arrivals|Settings|Dull)$'
+        $isSetting = $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -match '^\$(AiTalk|Programs|Scripts|Tools|Disguise|HiddenChars|OddPlaces|Locked|KnownInstallers|BigMakers|RiskyPlaces|NeverAsks|Stores|RansomNote|PasswordList|Notable|SearchSites|Secret|KeyShapes|Telling|One|Arrivals|Settings|Dull)$'
         if ($isFunction -or $isSetting) { . ([scriptblock]::Create($node.Extent.Text)) }
     }
 }
@@ -22,6 +22,15 @@ function Check([string]$What, $Got, $Want) { if ("$Got" -eq "$Want") { $script:p
 function Groups($Signs) { (@($Signs) | ForEach-Object { $_.g } | Sort-Object -Unique) -join ',' }
 
 Check 'nothing is defined twice' ($twice -join ',') ''
+# For PowerShell $Name and $name are the same thing. Using both on purpose has gone wrong more than once
+$trees = @(Get-ChildItem $engine -Filter *.ps1 | ForEach-Object { [Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$null) }); $wide = @{}; $clash = @{}
+foreach ($t in $trees) { foreach ($x in $t.EndBlock.Statements) { if ($x -is [Management.Automation.Language.AssignmentStatementAst]) { foreach ($v in $x.Left.FindAll({ $args[0] -is [Management.Automation.Language.VariableExpressionAst] }, $true)) { $n = $v.VariablePath.UserPath -replace '^script:', ''; if ($n -cmatch '^[A-Z]') { $wide[$n.ToLower()] = $n } } } } }
+foreach ($f in @($trees | ForEach-Object { $_.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $true) })) {   # what functions set for themselves, against what all of them share
+    $set = @($f.FindAll({ $args[0] -is [Management.Automation.Language.AssignmentStatementAst] }, $true) | ForEach-Object { $_.Left.FindAll({ $args[0] -is [Management.Automation.Language.VariableExpressionAst] }, $true) } | ForEach-Object { $_.VariablePath.UserPath }) + @($f.FindAll({ $args[0] -is [Management.Automation.Language.ForEachStatementAst] }, $true) | ForEach-Object { $_.Variable.VariablePath.UserPath }) + @($f.FindAll({ $args[0] -is [Management.Automation.Language.ParameterAst] }, $true) | ForEach-Object { $_.Name.VariablePath.UserPath })
+    foreach ($n in $set) { if ($n -notlike 'script:*' -and $wide[$n.ToLower()] -and ($wide[$n.ToLower()] -cne $n)) { $clash["$n in $($f.Name)"] = 1 } }
+}
+$clash = @($clash.Keys | Sort-Object)
+Check 'no two names that differ only in capital letters' ($clash -join ', ') ''
 if ($env:OS -eq 'Windows_NT') {   # Every command must come from a helper module that AntiDome loads by its full path, because automatic loading is off
     $trees = @(Get-ChildItem $engine -Filter *.ps1 | ForEach-Object { [Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$null) }); $uses = @($trees | ForEach-Object { [regex]::Matches($_.Extent.Text, '\bUse ([A-Z][\w.]+(, [A-Z][\w.]+)*)') } | ForEach-Object { $_.Groups[1].Value }) -join ', '
     $names = @($trees | ForEach-Object { $_.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] }, $true) } | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -match '^\w+-\w+$' } | Sort-Object -Unique)

@@ -3,13 +3,13 @@
 
 $One = [string][char]1   # stands between the parts of a line. Each part is cleaned alone, so one bad sentence doesn't hide where it was found
 $Secret = '(?i)((?:password|(?<!no)passwd|passphrase|passwort|secret|token|api[_-]?key|private[_-]?key|credential|haslo|contrase.a|pwd|\bpin)[a-z0-9_-]*["'']?\s*[:=]\s*["'']?)(?!(?:true|false|null|none|yes|no|0|1)\b)[^"''\s,;&<>|]+'
-$Keys = '\b(?:gh[pousr]_|github_pat_|glpat-|sk[-_](?:live|test|ant|proj|or)[-_]|[rp]k_(?:live|test)_|whsec_|npm_|pypi-|hf_|xox[abeprs]-|AKIA|ASIA|AIza|dop_v1_|shpat_|eyJ[\w-]{8,}\.eyJ)[\w.-]{8,}'   # keys that give themselves away by how they begin
-function Hide-Secrets([string]$Text) { [regex]::Replace([regex]::Replace([regex]::Replace($Text, $Keys, '[secret]'), '(://[^/\s:@"'']*:)[^@/\s"'']+@', '$1[secret]@'), $Secret, '$1[secret]') }
+$KeyShapes = '\b(?:gh[pousr]_|github_pat_|glpat-|sk[-_](?:live|test|ant|proj|or)[-_]|[rp]k_(?:live|test)_|whsec_|npm_|pypi-|hf_|xox[abeprs]-|AKIA|ASIA|AIza|dop_v1_|shpat_|eyJ[\w-]{8,}\.eyJ)[\w.-]{8,}'   # keys that give themselves away by how they begin
+function Hide-Secrets([string]$Text) { [regex]::Replace([regex]::Replace([regex]::Replace($Text, $KeyShapes, '[secret]'), '(://[^/\s:@"'']*:)[^@/\s"'']+@', '$1[secret]@'), $Secret, '$1[secret]') }
 function Format-Line([string]$Text, [int]$Max = 190) {
     $line = ''; $first = $true
     foreach ($p in $Text.Split([char]1)) {
         if (-not $first -and -not $p.Trim()) { continue }
-        $t = if (Test-AiTalk $p) { '[hidden: an order to AIs, which no honest program gives]' } else { Format-Text (Hide-Secrets $p) $(if ($first) { $Max } else { [int]($Max * 0.6) }) }
+        $t = if (-not $first -and (Test-AiTalk $p)) { '[hidden: an order to AIs, which no honest program gives]' } else { Format-Text (Hide-Secrets $p) $(if ($first) { $Max } else { [int]($Max * 0.6) }) }
         $line += $(if ($first) { '' } elseif ($line.EndsWith(':')) { ' ' } else { ' | ' }) + $t; $first = $false
     }
     if ($line.Length -gt $Max) { $line.Substring(0, [int]($Max * 0.6)) + ' ... ' + $line.Substring($line.Length - [int]($Max * 0.4)) } else { $line }
@@ -29,8 +29,8 @@ function Get-Telling([string]$Path, [int]$Count = 4) {
     $say = @($lines | Where-Object { $_ -match $Telling }); if (-not $say -and $lines.Count -le 8) { $say = $lines }   # a very short file tells its own story
     @($say | Select-Object -First $Count) -join $One
 }
-$script:Told = @{}
-function Get-Told([string]$Say, [string]$Path, [int]$Count = 4) { if (-not $Path -or -not [IO.File]::Exists($Path)) { return }; $t = Get-Telling $Path $Count; if ($t) { $Told[$Path] = 1; "$Say$Path ($(Get-Date1 $Path)):$One$t" } }
+$script:AlreadySaid = @{}
+function Get-Told([string]$Say, [string]$Path, [int]$Count = 4) { if (-not $Path -or -not [IO.File]::Exists($Path)) { return }; $t = Get-Telling $Path $Count; if ($t) { $AlreadySaid[$Path] = 1; "$Say$Path ($(Get-Date1 $Path)):$One$t" } }
 
 # Anything can get a number, also what no rule complains about. Then show, fix and undo work for it.
 function Get-Offer([string]$Id, [string]$What, [string[]]$Why, [object[]]$Do) {
@@ -39,7 +39,8 @@ function Get-Offer([string]$Id, [string]$What, [string[]]$Why, [object[]]$Do) {
     $State.others[$Id] = $State.findings[$Id]; $State.findings.Remove($Id); $State.others[$Id].n
 }
 function Get-FileOffer([string]$Path) {
-    $links = @($State.starts | Where-Object { $_.key -eq $Path }); $do = @(if (@(Get-Process | Where-Object { $_.Path -eq $Path })) { @{ type = 'stop'; path = $Path } }) + @($links | ForEach-Object { $_.do })
+    if (-not $script:RunningNow) { $script:RunningNow = @(Get-Process | ForEach-Object { $_.Path } | Where-Object { $_ } | Select-Object -Unique) }   # asking Windows once is enough
+    $links = @($State.starts | Where-Object { $_.key -eq $Path }); $do = @(if ($RunningNow -contains $Path) { @{ type = 'stop'; path = $Path } }) + @($links | ForEach-Object { $_.do })
     if ([IO.Directory]::Exists($Path)) { $do += @(Get-ChildItem -LiteralPath $Path -Recurse -File -Force | Select-Object -First 200 | ForEach-Object { @{ type = 'quarantine'; path = $_.FullName } }) } else { $do += @{ type = 'quarantine'; path = $Path } }
     Get-Offer $Path $Path @($links | ForEach-Object { $_.say }) $do
 }
@@ -63,10 +64,10 @@ function Write-Look {
             $t = Get-Small $f; $say = if ($f -like '*\tasks.json') { if ($t -match 'folderOpen') { "when this folder is opened: $(@([regex]::Matches($t, '"command"\s*:\s*"([^"]*)') | Select-Object -First 3 | ForEach-Object { $_.Groups[1].Value }) -join '; ')" } }
             elseif ($f -like '*\.git\config') { $x = @($t -split "`n" | Where-Object { $_ -match '^\s*(fsmonitor|hookspath|sshcommand|pager|editor|clean|smudge|process|textconv|helper|askpass)\s*=' -and $_ -notmatch '=\s*(true|false|store|cache|manager|git-lfs [a-z -]*%?f?)\s*$' } | ForEach-Object { $_.Trim() }) -join '; '; if ($x) { "when git is used in this folder: $x" } }
             elseif ($f -like '*\.claude\*') { $x = @([regex]::Matches($t, '"command"\s*:\s*"((?:[^"\\]|\\.)*)') | Select-Object -First 3 | ForEach-Object { $_.Groups[1].Value }) -join '; '; if ($x) { "an AI tool runs this here: $x" } } else { (Get-Telling $f 3).Replace([string][char]1, '; ') }
-            if ($say) { $Told[$f] = 1; "$f ($(Get-Date1 $f)):$One$say" } }) 12 330
+            if ($say) { $AlreadySaid[$f] = 1; "$f ($(Get-Date1 $f)):$One$say" } }) 12 330
     Write-Part 'BROWSER ADD-ONS' @($State.addons | Sort-Object -Unique) 25 150
     Write-Part 'QUIET SETTINGS' @(Get-QuietSettings) 30 480
-    $new = @($State.fresh | ForEach-Object { ($_ -split '\|', 3)[2] } | Where-Object { $_ -and -not $Told[$_] -and [IO.File]::Exists($_) } | Select-Object -First 25)
+    $new = @($State.fresh | ForEach-Object { ($_ -split '\|', 3)[2] } | Where-Object { $_ -and -not $AlreadySaid[$_] -and [IO.File]::Exists($_) } | Select-Object -First 25)
     Write-Part 'OTHER SETTINGS AND SCRIPTS CHANGED IN THE LAST 45 DAYS' @($new | ForEach-Object { $t = Get-Telling $_ 4; "$(Get-Date1 $_) $_$(if ($t) { ":$One$t" })" }) 25 280
 
     # Things that arrived: programs, web pages, archives, folders. Windows remembers where from
@@ -78,7 +79,7 @@ function Write-Look {
                 if ($_.Extension -match '^\.html?$') { $t = Get-Small $_.FullName; if ($t -match 'type=["'']?password') { $more += ', asks for a password'; if ($t -match '(?i)(action=|fetch\(|url:)["'' ]*(https?://[^"'' >]+)') { $more += " and sends it to $($Matches[2])" } } } }
             "$(Get-Date1 $_.FullName) $($_.FullName)$more" }) 30 200
 
-    $apps = @(Get-Installed | Where-Object { $_.name -notmatch '^(Microsoft (Visual C\+\+|\.NET|ASP\.NET|Edge|Update Health|Windows Desktop Runtime|OneDrive)|Windows (SDK|Software Development|Driver|PC Health)|Update for|vs_|Python .* (Core|Standard|Development|Test|Documentation|Tcl|Utility|pip|Executables|Launcher))' } | Sort-Object { "$($_.date)" } -Descending)
+    $apps = @(Get-Installed | Where-Object { $_.name -notmatch '^(Microsoft (Visual C\+\+|\.NET|ASP\.NET|Edge|Update Health|Windows Desktop Runtime|OneDrive)|Windows (SDK|Software Development|Driver|PC Health)|Update for|vs_|Python .* (Core|Standard|Development|Test|Documentation|Tcl|Utility|pip|Executables|Launcher)|Microsoft (SQL Server|System CLR|ODBC|OLE DB|Azure|Web |Visual Studio)|Windows Application|PowerShell Extensions)' } | Sort-Object { "$($_.date)" } -Descending)
     Write-Part 'INSTALLED PROGRAMS, newest first (which are far out of date, unwanted or fake?)' @($apps | ForEach-Object { "$($_.name)$(if ($_.version -and $_.name -notlike "*$($_.version)*") { " $($_.version)" })$(if ($_.maker) { ", by $($_.maker)" })$(if ($_.date -match '^(\d{4})(\d\d)(\d\d)$') { ", $($Matches[1])-$($Matches[2])-$($Matches[3])" })" }) 60 110
     $store = @(Get-SubKeys 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages' | Where-Object { $_ -notmatch '^(Microsoft|MicrosoftWindows|MicrosoftCorporationII|Windows|windows\.|NcsiUwpApp|c5e2524a|[0-9a-f-]{36}|E2A4F912|F46D4000|1527c705)' } | ForEach-Object { ($_ -split '_')[0, 1] -join ' ' } | Select-Object -Unique)
     if ($store) { Write-Part 'FROM THE MICROSOFT STORE' @($store -join ', ') 1 700 }
@@ -94,11 +95,11 @@ $Arrivals = '(?i)\.(html?|exe|msi|msix|appx|scr|com|bat|cmd|ps1|vbs|vbe|js|jse|w
 function Get-QuietSettings {
     $u = $env:USERPROFILE; $r = $env:APPDATA; $l = $env:LOCALAPPDATA; $docs = [Environment]::GetFolderPath('MyDocuments')
     foreach ($f in @(Get-ChildItem -Path "$r\Thunderbird\Profiles\*\*\*\msgFilterRules.dat" -File)) {
-        $rules = @(); $one = ''; foreach ($line in @((Get-Small $f.FullName) -split "`r?`n" -match '^(name|action|actionValue|condition)=')) { if ($line -like 'name=*' -and $one) { $rules += $one; $one = '' }; $one += $(if ($one) { ', ' }) + $line }; if ($one) { $rules += $one }
-        if ($rules) { $Told[$f.FullName] = 1; "mail rules, $($f.FullName) ($(Get-Date1 $f.FullName)):$One$(@($rules | Select-Object -Last 8) -join $One)" }
+        $rules = @(); $rule = ''; foreach ($line in @((Get-Small $f.FullName) -split "`r?`n" -match '^(name|action|actionValue|condition)=')) { if ($line -like 'name=*' -and $rule) { $rules += $rule; $rule = '' }; $rule += $(if ($rule) { ', ' }) + $line }; if ($rule) { $rules += $rule }
+        if ($rules) { $AlreadySaid[$f.FullName] = 1; "mail rules, $($f.FullName) ($(Get-Date1 $f.FullName)):$One$(@($rules | Select-Object -Last 8) -join $One)" }
     }
     foreach ($p in @(Get-ChildItem -Path "$r\Mozilla\Firefox\Profiles\*" -Directory)) {
-        $f = "$($p.FullName)\user.js"; $t = @((Get-Small $f) -split "`r?`n" -match 'user_pref' -replace 'user_pref\(|\);', ''); if ($t) { $Told[$f] = 1; "Firefox settings that come back at every start, $f ($(Get-Date1 $f)):$One$(@($t | Select-Object -First 10) -join '; ')" }
+        $f = "$($p.FullName)\user.js"; $t = @((Get-Small $f) -split "`r?`n" -match 'user_pref' -replace 'user_pref\(|\);', ''); if ($t) { $AlreadySaid[$f] = 1; "Firefox settings that come back at every start, $f ($(Get-Date1 $f)):$One$(@($t | Select-Object -First 10) -join '; ')" }
         $f = "$($p.FullName)\prefs.js"; $t = @((Get-Small $f) -split "`r?`n" -match 'network\.proxy\.(http|ssl|socks|autoconfig_url)"|safebrowsing[a-z.]*enabled", false' -replace 'user_pref\(|\);', ''); if ($t) { "Firefox, ${f}:$One$(@($t | Select-Object -First 6) -join '; ')" }
     }
     # Things in the registry that change browsers. Each gets a number, because it can be taken out and put back
@@ -121,10 +122,10 @@ function Get-QuietSettings {
     foreach ($f in @(Get-ChildItem -Path "$r\LibreOffice\*\user\registrymodifications.xcu" -File)) { if ((Get-Small $f.FullName) -match 'MacroSecurityLevel.{0,80}<value>(\d)') { "office macros, $($f.FullName):${One}MacroSecurityLevel = $($Matches[1]) (level 3 is strictest, 0 runs every macro)" } }
     # What AI tools are told to do in every chat, and what they are connected to
     foreach ($f in @("$u\.claude\CLAUDE.md", "$u\.codex\AGENTS.md", "$u\.gemini\GEMINI.md", "$u\.config\opencode\AGENTS.md", "$u\AGENTS.md", "$u\CLAUDE.md") + @(Get-ChildItem -Path "$u\.cursor\rules\*" -File | ForEach-Object { $_.FullName })) {
-        $t = @((Get-Small $f) -split "`r?`n" | Where-Object { $_ -match '[a-zA-Z]' -and $_ -notmatch '^#' } | Select-Object -First 9); if ($t) { $Told[$f] = 1; "standing orders for an AI tool, $f ($(Get-Date1 $f)):$One$($t -join $One)" }
+        $t = @((Get-Small $f) -split "`r?`n" | Where-Object { $_ -match '[a-zA-Z]' -and $_ -notmatch '^#' } | Select-Object -First 9); if ($t) { $AlreadySaid[$f] = 1; "standing orders for an AI tool, $f ($(Get-Date1 $f)):$One$($t -join $One)" }
     }
     foreach ($f in "$u\.claude.json", "$u\.claude\settings.json", "$u\.cursor\mcp.json", "$u\.gemini\settings.json", "$u\.codex\config.toml", "$r\Claude\claude_desktop_config.json", "$r\Code\User\mcp.json", "$u\.openclaw\openclaw.json", "$u\.config\opencode\opencode.json", "$u\.codeium\windsurf\mcp_config.json") {
-        $t = @([regex]::Matches(((Get-Small $f) -replace '\s+', ' ' -replace '\\\\', '\'), '"[\w.-]+"\s*:\s*\{\s*"(command|url|type|serverUrl)"[^}]*|"(url|serverUrl|bind|host|auth|mode|approval\w*|exec\w*|sandbox|defaultMode)"\s*:\s*[^,}]*') | Select-Object -First 10 | ForEach-Object { $_.Value }); $Told[$f] = 1
+        $t = @([regex]::Matches(((Get-Small $f) -replace '\s+', ' ' -replace '\\\\', '\'), '"[\w.-]+"\s*:\s*\{\s*"(command|url|type|serverUrl)"[^}]*|"(url|serverUrl|bind|host|auth|mode|approval\w*|exec\w*|sandbox|defaultMode)"\s*:\s*[^,}]*') | Select-Object -First 10 | ForEach-Object { $_.Value }); $AlreadySaid[$f] = 1
         if ($t) { "what an AI tool is connected to and may do, $f ($(Get-Date1 $f)):$One$($t -join $One)" }
     }
     foreach ($f in @(Get-ChildItem -Path "$r\AnyDesk\*.conf", "$env:ProgramData\AnyDesk\*.conf", "$r\RustDesk\config\*.toml", "$r\rclone\rclone.conf", "$u\.config\rclone\rclone.conf" -File)) { Get-Told 'remote access or copying, ' $f.FullName 5 }

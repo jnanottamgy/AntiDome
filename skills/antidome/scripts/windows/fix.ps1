@@ -109,10 +109,10 @@ function Invoke-Step($d) {
 
 # Bad lines in the hosts file are switched off with a mark in front, so anyone can see what happened. Nothing else changes.
 function Set-HostsMark([string[]]$Lines, [string]$Which) {
-    $path = "$Win\System32\drivers\etc\hosts"; $plain = [Text.Encoding]::GetEncoding(28591); $f = New-Object IO.FileInfo $path; $locked = $f.IsReadOnly; if ($locked) { $f.IsReadOnly = $false }
+    $path = "$Win\System32\drivers\etc\hosts"; $plain = [Text.Encoding]::GetEncoding(28591); $f = New-Object IO.FileInfo $path; $wasLocked = $f.IsReadOnly; if ($wasLocked) { $f.IsReadOnly = $false }
     $t = [IO.File]::ReadAllText($path, $plain); $was = $t
     foreach ($l in $Lines) { $l = [regex]::Escape($l); $t = if ($Which -eq 'on') { $t -replace "(?m)^(?=[ \t]*$l[ \t]*\r?$)", '# AntiDome: ' } else { $t -replace "(?m)^# AntiDome: (?=[ \t]*$l[ \t]*\r?$)", '' } }
-    if ($t -ne $was) { [IO.File]::WriteAllText($path, $t, $plain) }; if ($locked) { $f.IsReadOnly = $true }
+    if ($t -ne $was) { [IO.File]::WriteAllText($path, $t, $plain) }; if ($wasLocked) { $f.IsReadOnly = $true }
     if ($t -eq $was) { throw 'those lines are not in the hosts file any more' }
 }
 

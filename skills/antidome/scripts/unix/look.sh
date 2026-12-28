@@ -5,7 +5,8 @@
 # Each part is cleaned alone, so one bad sentence doesn't hide where it was found.
 clean_many() { # [LONGEST LINE]
   LC_ALL=C tr '\t\r' '  ' | LC_ALL=C tr -d '\000\002-\011\013-\037\177' | LC_ALL=C sed $'s/\342\200[\213-\217\250-\256]//g; s/\342\201[\240-\257]//g; s/\357\273\277//g; s/\363\240[\200-\201][\200-\277]//g' |
-    LC_ALL=C awk '{ n = split($0, a, "\001"); for (i = 1; i <= n; i++) if (i == 1 || a[i] ~ /[^ ]/) print (i == 1 ? "=" : "+") a[i] }' >"$WORK/c1"
+    LC_ALL=C awk '{ n = split($0, a, "\001"); if (a[1] !~ /:\/\// && match(a[1], /^.*\//)) { print "=" substr(a[1], 1, RLENGTH); print "/" substr(a[1], RLENGTH + 1) } else print "=" a[1]   # folder and file name apart, for the same reason
+      for (i = 2; i <= n; i++) if (a[i] ~ /[^ ]/) print "+" a[i] }' >"$WORK/c1"
   lower <"$WORK/c1" | tr '_.\-' '   ' | tr -s ' ' | LC_ALL=C grep -nE "$AI_TALK" | cut -d: -f1 >"$WORK/c2"
   LC_ALL=C awk -v max="${1:-170}" -v me="$ME" '
     function secret(s,  l, out, i) { # what stands behind "password =" stays private
@@ -19,7 +20,7 @@ clean_many() { # [LONGEST LINE]
     FILENAME == ARGV[1] { bad[$1] = 1; next }
     { first = substr($0, 1, 1) == "="; s = substr($0, 2)
       if (FNR in bad) s = "[hidden: an order to AIs, which no honest program gives]"; else { s = secret(s); while ((i = index(s, me)) > 0) s = substr(s, 1, i - 1) "~" substr(s, i + length(me)); gsub(/"/, "\047", s); gsub(/  +/, " ", s) }
-      if (first) { if (FNR > 1) print cut_down(line, max); line = s } else line = line (line ~ /:$/ ? " " : " | ") cut_down(s, int(max * .6)) }
+      if (first) { if (FNR > 1) print cut_down(line, max); line = s } else if (substr($0, 1, 1) == "/") line = line s; else line = line (line ~ /:$/ ? " " : " | ") cut_down(s, int(max * .6)) }
     END { if (FNR) print cut_down(line, max) }' "$WORK/c2" "$WORK/c1"
 }
 day_of() { if [ $SYSTEM = mac ]; then stat -f '%Sm' -t '%d %b %Y' "$1" 2>/dev/null; else LC_ALL=C date -r "$1" '+%d %b %Y' 2>/dev/null; fi; }
