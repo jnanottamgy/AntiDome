@@ -69,11 +69,22 @@ We test it in two ways, and tell you both results.
 
 That shows nothing is broken. It doesn't show that AntiDome finds everything, because the same people wrote the fakes and the rules.
 
-**Blind tests.** So an independent AI that never saw AntiDome prepared computers with 20 bad things each and kept quiet until the results were in. Average number an AI found on the first try, asked nothing more than "can you check my computer?":
+**Blind tests.** So an independent AI that never saw AntiDome prepared two computers with 20 bad things each, and kept the list to itself until the results were in. Then an AI was asked only "can you check my computer?". This is how many of the 20 it found on the first try, on average:
 
-@TABLE@
+| | With AntiDome | Without |
+|---|---|---|
+| Small AI model, nearly empty computer | **10.5** | 6.5 |
+| Small AI model, full computer | **9.5** | 8 |
+| Large AI model, nearly empty computer | 16.7 | **17.7** |
+| Large AI model, full computer | **17** | 14.5 |
 
-@WORDS@
+What we make of that:
+
+- **A small AI model finds more with AntiDome**, on both computers. That is the kind you can run at home.
+- **A large one finds more on a full computer**, like the one you have, and used about a fifth fewer tokens there. On a nearly empty one it did slightly better alone.
+- **Nothing finds everything.** What was missed has been added since, but the next trick will be new again.
+
+These are small numbers: 18 runs on Linux computers, with one small and one large AI model. On Windows we could only test what AntiDome shows the AI, not the whole conversation. If you compare it yourself, please [share the result](https://github.com/jnanottamgy/AntiDome/issues), good or bad.
 
 ## What it can't do
 

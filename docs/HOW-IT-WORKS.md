@@ -9,7 +9,7 @@ An AI is good at judging and explaining. It is slow and expensive at reading a m
 - **The engine** (`skills/antidome/scripts/`) knows the tricks of malware. It checks every file, every startup place and the health of the machine, and it does all the fixing. It is plain PowerShell on Windows and plain shell on Mac and Linux, using only what the system already has.
 - **The AI** has common sense. The engine hands it a list of everything that didn't come with the system, and it asks what no rule can: does this fit this person? It judges, explains in plain words and asks what to do. Its instructions are in `skills/antidome/SKILL.md`.
 
-We learned this the hard way. The first version gave the AI only the engine's findings. On a computer prepared by an independent tester, an AI without AntiDome then found twice as much as one with it, because no rule expects a mail filter that sends a candle shop's invoices to a stranger. Now the AI gets both.
+We learned this the hard way. The first version gave the AI only the engine's findings. On a computer prepared by an independent tester, a large AI without AntiDome then found twice as much as the same AI with it: 17 of 20 against 8. No rule expects a mail filter that sends a candle shop's invoices to a stranger. Now the AI gets both halves, and the [results](../README.md#does-it-work) are very different.
 
 ```mermaid
 flowchart TD
