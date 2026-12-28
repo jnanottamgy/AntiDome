@@ -601,6 +601,7 @@ $Walker = {
                 $a = [int]$f.Attributes
                 if ($a -band 16) {
                     if ($f.Name -like '*.dist-info' -and $dir -like '*site-packages') { $n = ($f.Name -replace '-\d[^-]*\.dist-info$', '').ToLower(); if ($near.ContainsKey($n) -and -not $famous.ContainsKey($n)) { $hits.Enqueue("squat|$($f.FullName)|$n|$($near[$n])") } }
+                    if (($a -band 1030) -eq 1030) { continue }   # Windows' own old links: "Documents and Settings" leads back to "Users". On Windows 10, PowerShell can't tell that these are links
                     if ($a -band 1024) { $l = $null; try { $l = (Get-Item -LiteralPath $f.FullName -Force -ErrorAction Stop).LinkType } catch { }; if ($l) { continue } }   # a link to somewhere else, not a OneDrive folder
                     $queue.Push($f.FullName); continue
                 }

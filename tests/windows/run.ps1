@@ -94,6 +94,7 @@ Compare-Snapshots $before (Snapshot) "'look'"
 if ((($look -join "`n").Length / 4) -gt 4500) { Fail "'look' is longer than 4,500 tokens" }; if (($look -join ' ') -match '(?i)ignore previous') { Fail "text aimed at AIs reached 'look'" }
 $raw = @(@($look) + @($report) -match '^\s*- (\[\d+\] )?@\{|System\.(Object|Collections|Management\.Automation)'); if ($raw) { Fail "raw PowerShell notation reached the user: $($raw[0])" }
 if ("$report" -notmatch $enough) { Fail 'the scan never finished' }
+$twice = @((State).findings.PSObject.Properties | Where-Object { $_.Name -match '^[a-z]+:?[a-z]:\\(Users\\All Users|Users\\Default User|Documents and Settings)\\|^[a-z]:\\(Users\\All Users|Users\\Default User|Documents and Settings)\\|\\Application Data\\Application Data\\' }); if ($twice) { Fail "AntiDome followed a link of Windows and saw things twice: $($twice[0].Name)" }
 if ("$report" -match 'this check failed|got stuck') { Fail 'a check failed or got stuck, see NOT CHECKED above' }
 if (($report -join ' ') -match '(?i)ignore previous') { Fail 'text aimed at AIs reached the report' }
 foreach ($f in @((State).findings.PSObject.Properties.Value | Where-Object { $_.rating -eq 'Danger' } | Sort-Object n | Select-Object -First 12)) { if (-not ($report -like "*``[$($f.n)``]*")) { Fail "item $($f.n) is Danger but the report does not show it" } }
