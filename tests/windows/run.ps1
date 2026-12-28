@@ -92,6 +92,7 @@ Compare-Snapshots $before (Snapshot) 'scanning'
 $clock.Restart(); $look = @(Dome look); "  what rules cannot judge: $([int]$clock.Elapsed.TotalSeconds) seconds, $((($look -join "`n").Length / 4) -as [int]) tokens"; $look | ForEach-Object { "  | $_" }; $noise | ForEach-Object { "  . $_" }; $noise = @()
 Compare-Snapshots $before (Snapshot) "'look'"
 if ((($look -join "`n").Length / 4) -gt 4500) { Fail "'look' is longer than 4,500 tokens" }; if (($look -join ' ') -match '(?i)ignore previous') { Fail "text aimed at AIs reached 'look'" }
+$raw = @(@($look) + @($report) -match '^\s*- (\[\d+\] )?@\{|System\.(Object|Collections|Management\.Automation)'); if ($raw) { Fail "raw PowerShell notation reached the user: $($raw[0])" }
 if ("$report" -notmatch $enough) { Fail 'the scan never finished' }
 if ("$report" -match 'this check failed|got stuck') { Fail 'a check failed or got stuck, see NOT CHECKED above' }
 if (($report -join ' ') -match '(?i)ignore previous') { Fail 'text aimed at AIs reached the report' }
