@@ -10,11 +10,21 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1" 2>/dev/null; }
 cron() { if [ -n "$PERSON" ]; then crontab -u "$PERSON" "$@"; else crontab "$@"; fi; }
 unit() { local whose=$1; shift; if [ "$whose" = user ]; then systemctl --user "$@"; else systemctl "$@"; fi 2>/dev/null; }
 # mark on|off LINE < file : puts the mark in front of one exact line, or takes it away. Everything else stays as it is.
-mark() { WHICH=$1 LINE=$2 awk 'BEGIN { l = ENVIRON["LINE"]; m = "# AntiDome: " l } ENVIRON["WHICH"] == "on" && $0 == l { print m; next } ENVIRON["WHICH"] == "off" && $0 == m { print l; next } { print }'; }
+mark() { WHICH=$1 LINE=$2 HASH=${3:-#} awk 'BEGIN { l = ENVIRON["LINE"]; m = " AntiDome: " l } ENVIRON["WHICH"] == "on" && $0 == l { print ENVIRON["HASH"] m; next } ENVIRON["WHICH"] == "off" && ($0 == "#" m || $0 == ": #" m || $0 == "//" m) { print l; next } { print }'; }
+# Would the shell still understand this startup file?
+reads_well() { # NAME-OF-THE-REAL-FILE FILE-TO-CHECK
+  case $1 in */.zsh* | */.zprofile | */.zlog* | /etc/zsh*) have zsh || return 0; zsh -n "$2" 2>/dev/null ;; */.bash* | */.profile | */.xprofile | */.xsessionrc | */.xinitrc | */.ssh/rc | /etc/profile* | /etc/bash* | /etc/rc.local | *.sh) bash -n "$2" 2>/dev/null ;; *) return 0 ;; esac
+}
 mark_file() { # on|off FILE LINE
-  local size; mark "$1" "$3" <"$2" >"$WORK/file" || return 1
-  if [ -n "$(tail -c 1 "$2")" ]; then size=$(wc -c <"$WORK/file"); head -c $((size - 1)) "$WORK/file" >"$WORK/file2"; cat "$WORK/file2" >"$WORK/file"; fi   # no line break at the end before, none after
-  cat "$WORK/file" >"$2"
+  local size hash
+  for hash in '#' ': #'; do
+    case $2 in /etc/apt/*) hash=// ;; esac
+    mark "$1" "$3" "$hash" <"$2" >"$WORK/file" || return 1
+    if [ -n "$(tail -c 1 "$2")" ]; then size=$(wc -c <"$WORK/file"); head -c $((size - 1)) "$WORK/file" >"$WORK/file2"; cat "$WORK/file2" >"$WORK/file"; fi   # no line break at the end before, none after
+    # A line in the middle of an "if" or a function cannot simply go. ":" is the shell's word for "do nothing"
+    if [ "$1" = off ] || reads_well "$2" "$WORK/file" || ! reads_well "$2" "$2"; then cat "$WORK/file" >"$2"; return; fi
+  done
+  echo 'it is part of something bigger in that file, so it has to be taken out by hand' >&2; return 1
 }
 alive() { kill -0 "$1" 2>/dev/null && case $(ps -p "$1" -o stat= 2>/dev/null) in Z* | '') return 1 ;; esac; }   # a finished program can linger in the list. It does nothing
 new_place() { mkdir -p "$VAULT" && mktemp -d "$VAULT/$(date +%Y%m%d)-XXXXXX"; }
@@ -45,8 +55,10 @@ needs_admin() {
     *) return 1 ;;
   esac
 }
-# Things AntiDome refuses to move, whatever a list or an AI says.
+# Things AntiDome refuses to touch, whatever a list or an AI says.
 precious() {
+  case $1 in /dev/shm/*) ;; /dev | /dev/* | /proc | /proc/* | /sys | /sys/*) echo 'the system itself needs it'; return ;; esac
+  if [ -e "$1" ] && [ ! -f "$1" ] && [ ! -d "$1" ] && [ ! -L "$1" ]; then echo 'it is not an ordinary file'; return; fi
   case $1 in
     /System/* | /boot/* | */security/* | /etc/pam.d/*) echo 'it is part of the system' ;;
     /bin/* | /sbin/* | /lib/* | /lib64/* | /usr/bin/* | /usr/sbin/* | /usr/lib/* | /usr/libexec/*) [ -n "$(printf '%s\n' "$1" | unowned)" ] || echo 'it is part of the system' ;;   # a stranger among them may go
@@ -77,7 +89,7 @@ do_step() {
       label=${a%% *} file=${a#* }; on=$(unit "$label" is-enabled "${file##*/}" 2>/dev/null); unit "$label" disable --now "${file##*/}"
       place=$(new_place) || return 1; mv -- "$file" "$place/item" || return 1; unit "$label" daemon-reload; echo "unit-on:$place|$label|${on:-no}|$file" ;;
     cron-off:*) cron -l 2>/dev/null >"$WORK/cron" && mark on "$a" <"$WORK/cron" | cron - || return 1; echo "cron-on:$a" ;;
-    close:*) mode=$(mode_of "$a"); chmod o-w "$a" || return 1; echo "open:$mode|$a" ;;
+    close:*) [ -f "$a" ] && [ ! -L "$a" ] || { echo 'left as it is, because it is not an ordinary file' >&2; return 1; }; mode=$(mode_of "$a"); chmod o-w "$a" || return 1; echo "open:$mode|$a" ;;
     line-off:*) mark_file on "${a%%|*}" "${a#*|}" || return 1; echo "line-on:$a" ;;
     defaults-remove:*) line=$(defaults read "${a% *}" "${a##* }" 2>/dev/null); defaults delete "${a% *}" "${a##* }" || return 1; echo "defaults-back:$a|$line" ;;
     mac-firewall:*) /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on >/dev/null || return 1; echo mac-firewall-off: ;;
@@ -110,7 +122,7 @@ still_there() {
     quarantine:* | launch-off:*) [ -e "$a" ] ;;
     unit-off:*) [ -e "${a#* }" ] ;;
     cron-off:*) cron -l 2>/dev/null | grep -Fxq -- "$a" ;;
-    close:*) [ -n "$(find -L "$a" -maxdepth 0 -perm -0002)" ] ;;
+    close:*) [ -n "$(find "$a" -maxdepth 0 -type f -perm -0002)" ] ;;
     line-off:*) grep -Fxq -- "${a#*|}" "${a%%|*}" ;;
     *) return 1 ;;
   esac

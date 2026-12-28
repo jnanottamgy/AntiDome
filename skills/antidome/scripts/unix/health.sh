@@ -1,5 +1,10 @@
 # Health: is something broken or slow?
 
+# The last 30 days of messages from the core of the system
+core_log() {
+  if [ ! -e "$WORK/log" ]; then { journalctl -k --since '-30 days' --no-pager; journalctl -t smartd --since '-30 days' --no-pager; [ -n "$(journalctl -k -n 1 --no-pager 2>/dev/null | grep -v '^-- ')" ] || for f in /var/log/syslog /var/log/messages /var/log/kern.log; do [ -r "$f" ] && tail -n 200000 "$f" | grep -E 'kernel:|smartd'; done; } >"$WORK/log" 2>/dev/null; fi
+  cat "$WORK/log"
+}
 test_drivers() {
   local n what
   if [ $SYSTEM = mac ]; then
@@ -40,8 +45,12 @@ test_hardware() {
       line=$(lsblk -dno NAME,TYPE 2>/dev/null | awk '$2 == "disk" { print $1 }' | while read -r n; do smartctl -H "/dev/$n" 2>/dev/null | grep -Eq 'FAILED|FAILING' && echo "$n"; done | joined)
       [ -n "$line" ] && finding disk-failing 'Weak spot' 'A disk is failing' "$line" 'the disk itself reports trouble' 'copy important files somewhere else today, then replace the disk' ''
     else gap 'Disk health' "$(have smartctl && echo 'needs admin rights' || echo 'needs the smartmontools package and admin rights')"; fi
-    n=$(journalctl -k --since '-30 days' --no-pager 2>/dev/null | grep -Eci 'I/O error|medium error|ata[0-9.]+: failed')
-    [ "${n:-0}" -ge 5 ] && finding disk-errors 'Weak spot' "The disk had $n errors in 30 days" '' 'a loose cable, or a disk that is wearing out' 'copy important files somewhere else, then check the disk' ''
+    n=$(core_log | grep -Eci 'I/O error|medium error|ata[0-9.]+: (failed|exception|hard resetting)|EXT4-fs error|remounting filesystem read-only|BTRFS.*(corrupt|error)'); was=$(core_log | grep -Eci 'unreadable \(pending\)|offline uncorrectable|FAILED SMART|Current_Pending_Sector')
+    if [ "${was:-0}" -gt 0 ]; then finding disk-errors 'Weak spot' 'The disk reports that parts of it can no longer be read' "$(core_log | grep -Eio '[0-9]+ (Currently unreadable \(pending\)|Offline uncorrectable) sectors' | tail -1)" 'this is how a dying disk begins' 'copy important files somewhere else today, then replace the disk' ''
+    elif [ "${n:-0}" -ge 3 ]; then finding disk-errors 'Weak spot' "The disk had $n errors in 30 days" '' 'a loose cable, or a disk that is wearing out' 'copy important files somewhere else, then check the disk' ''; fi
+    n=$(core_log | grep -Eci 'temperature above threshold|thermal.*(critical|shutdown)'); [ "${n:-0}" -ge 5 ] && finding overheating 'Weak spot' 'The processor keeps getting too hot' "$n times in 30 days" 'dust, a blocked vent or a tired fan' 'clean the vents and check the fan' ''
+    # Every disk, not only the main one. A full /boot stops updates
+    while read -r share line; do [ -n "$line" ] && finding "space:$line" 'Weak spot' "The disk part $line is nearly full" "$share% used" 'updates or programs fail when it runs out' 'see what is using it: the Disk Usage app, or sudo du -xh --max-depth=1 FOLDER | sort -h' ''; done < <(df -kPl 2>/dev/null | awk 'NR > 1 && $1 ~ /^\/dev\// && $1 !~ /loop/ && $6 != "/" && $6 !~ /^\/(snap|run|etc)/ && $2 > 100000 { sub(/%/, "", $5); if ($5 >= 95) print $5, $6 }' | head -3)
     full=$(cat /sys/class/power_supply/BAT*/energy_full /sys/class/power_supply/BAT*/charge_full 2>/dev/null | head -1); was=$(cat /sys/class/power_supply/BAT*/energy_full_design /sys/class/power_supply/BAT*/charge_full_design 2>/dev/null | head -1)
     [ "${was:-0}" -gt 0 ] && [ $((100 * ${full:-0} / was)) -lt 60 ] && finding battery 'Tidy up' 'The battery is worn out' "holds $((100 * full / was))% of what it did when new" 'the laptop runs shorter' 'have the battery replaced' ''
     line=$(df -kP / | awk 'NR == 2 { print int($4 / 1048576), int(100 * $4 / $2) }')
@@ -54,7 +63,7 @@ test_hardware() {
 }
 
 test_speed() {
-  local at gap busy mem big days n cores
+  local at gap busy mem big days n cores what
   # Two looks at every program, some seconds apart, show who is really busy.
   have ps || { gap 'What keeps this computer busy' 'this computer has no ps command (install the procps package)'; return 0; }
   cores=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null)
@@ -69,8 +78,10 @@ test_speed() {
   if [ $SYSTEM = mac ]; then days=$((($(now) - $(sysctl -n kern.boottime | sed 's/.*{ sec = \([0-9]*\).*/\1/')) / 86400)); else days=$(awk '{ print int($1 / 86400) }' /proc/uptime); fi
   [ "${days:-0}" -ge 30 ] && finding uptime 'Tidy up' "This computer has not been restarted for $days days" '' 'updates to the core of the system wait for a restart' 'restart it' ''
   [ $SYSTEM = linux ] || return 0
-  n=$(journalctl -k --since '-30 days' --no-pager 2>/dev/null | grep -c 'Out of memory: Killed')
+  n=$(core_log | grep -c 'Out of memory: Killed')
   [ "${n:-0}" -gt 0 ] && finding out-of-memory 'Weak spot' "Memory ran out $n time$(plural "$n") in 30 days" '' 'Linux had to stop programs to keep going' 'close what is not needed, add swap space, or add memory' ''
+  what=$( { ls /var/crash/*.crash 2>/dev/null | sed 's#.*/_##; s#\.[0-9]*\.crash$##; s#.*_##'; coredumpctl list --since '-30 days' --no-legend 2>/dev/null | awk '{ n = $NF; if (n ~ /^[0-9.]+[KMGB]*$/) n = $(NF - 1); sub(/.*\//, "", n); print n }'; } | sort | uniq -c | sort -rn | awk '$1 >= 3 { print $2 " (" $1 "x)" }' | joined 3)
+  [ -n "$what" ] && finding crashing-programs 'Tidy up' 'Some programs keep crashing' "$what" 'in the last 30 days' 'update or reinstall them' ''
   if have systemd-analyze; then
     n=$(systemd-analyze 2>/dev/null | sed -n 's/.*= //p' | head -1 | awk '{ t = 0; for (i = 1; i <= NF; i++) { if ($i ~ /min$/) t += 60 * $i; else if ($i ~ /[0-9]s$/ && $i !~ /ms$/) t += $i } print int(t) }')
     [ "${n:-0}" -ge 90 ] && finding slow-boot 'Tidy up' "Start-up takes $n seconds" "slowest: $(systemd-analyze blame 2>/dev/null | awk '{ print $NF }' | joined 4)" 'measured at the last start' 'turn off services that are not needed, starting with the slowest' ''
@@ -88,8 +99,9 @@ test_clutter() {
   fi
   m=$(size_of /var/cache/apt/archives /var/cache/dnf /var/cache/pacman/pkg); [ "${m:-0}" -ge 1000 ] && what="downloaded packages $m MB" t=$m
   m=$(size_of /var/log/journal); [ "${m:-0}" -ge 2000 ] && what="${what:+$what, }old logs $m MB" t=$((t + m))
+  while read -r m; do [ -n "$m" ] && what="${what:+$what, }$m" t=$((t + ${m##* })); done < <(find /var/log -type f -size +200000k -exec du -sm {} + 2>/dev/null | sort -rn | awk '{ print $2, $1 }' | head -3)
   m=$(size_of "$ME/.local/share/Trash"); [ "${m:-0}" -ge 1000 ] && what="${what:+$what, }Trash $m MB" t=$((t + m))
-  [ -n "$what" ] && finding junk 'Tidy up' "$((t / 1024)) GB of leftover files can be cleared" "$what" 'none of it is needed' 'empty the Trash, then: sudo apt clean (or dnf clean all), sudo journalctl --vacuum-size=500M' ''
+  [ -n "$what" ] && finding junk 'Tidy up' "$([ $t -ge 1024 ] && echo "$((t / 1024)) GB" || echo "$t MB") of leftover files can be cleared" "$what" 'none of it is needed. A log file that grows this big also means a program keeps complaining' 'empty the Trash, then: sudo apt clean (or dnf clean all), sudo journalctl --vacuum-size=500M' ''
   if have dpkg; then
     m=$(dpkg --audit 2>/dev/null | grep -c '^ '); [ "$m" -gt 0 ] && finding broken-packages 'Weak spot' "$m program$(plural "$m") only half installed" '' 'updates fail until this is repaired' 'sudo dpkg --configure -a && sudo apt -f install' ''
   fi

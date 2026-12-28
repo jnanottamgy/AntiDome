@@ -8,6 +8,8 @@ OPEN_PLACES='^(/private)?/tmp/|^(/private)?/var/tmp/|^/dev/shm/|^/run/user/|^/Us
 DISGUISE='\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|txt|rtf|csv|mp[34]|mov|avi|mkv|zip|rar|7z|html?)[ ._]*\.(sh|command|tool|app|pkg|dmg|desktop|run|bin|elf|py|pl|scpt|applescript|jar|appimage|exe|scr)$'
 KNOWN_INSTALLERS='https?://(www\.|raw\.)?(githubusercontent\.com/(homebrew|nvm-sh|ohmyzsh|pyenv|rbenv|asdf-vm|docker)|brew\.sh|get\.docker\.com|sh\.rustup\.rs|astral\.sh|claude\.ai|ollama\.com|bun\.(sh|com)|deno\.land|get\.pnpm\.io|cursor\.com|opencode\.ai|install\.python-poetry\.org|starship\.rs|get\.sdkman\.io|nodejs\.org|deb\.nodesource\.com|rpm\.nodesource\.com|tailscale\.com|get\.k3s\.io|nixos\.org|sdk\.cloud\.google\.com|awscli\.amazonaws\.com|dl\.google\.com|packages\.microsoft\.com)(/|[^a-z0-9.-]|$)'
 
+# Honest places that scripts call by themselves: own network, dynamic addresses, "I'm alive" checks, well-known sources
+KNOWN_HOSTS='^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|[^.]+$|.*\.(local|lan|home|internal)$|(.*\.)?(duckdns\.org|dynu\.com|no-ip\.com|noip\.com|dyndns\.org|afraid\.org|dynv6\.com|desec\.io|cloudflare\.com|healthchecks\.io|hc-ping\.com|uptimerobot\.com|betterstack\.com|betteruptime\.com|cronitor\.io|ipify\.org|ifconfig\.(me|co)|icanhazip\.com|ident\.me|github\.com|githubusercontent\.com|gitlab\.com|google\.com|googleapis\.com|microsoft\.com|apple\.com|ubuntu\.com|debian\.org|fedoraproject\.org|archlinux\.org|letsencrypt\.org|backblazeb2\.com|amazonaws\.com|ntfy\.sh|pushover\.net|home-assistant\.io)$)'
 grep -v '^#' "$DATA/signs.tsv" | awk -F'\t' '$3 != "w"' >"$WORK/rules"
 ANY_RULE=$(cut -f4 "$WORK/rules" | paste -sd'|' -)
 plain() { lower | LC_ALL=C tr -d '"`^'"'"; }   # quotes in the middle of words are a way to hide them
@@ -100,7 +102,7 @@ main_file() {
   local w first='' n=0
   while IFS= read -r w; do
     n=$((n + 1)); [ $n -gt 12 ] && break
-    case $w in -* | *=*) continue ;; '~/'*) w=$ME/${w#\~/} ;; esac
+    case $w in -* | *=* | /dev/[!s]* | /dev/s[!h]* | /proc/* | /sys/*) continue ;; '~/'*) w=$ME/${w#\~/} ;; esac   # devices are not programs. /dev/shm is a folder
     case $w in /*) ;; *) [ -z "$first" ] && w=$(command -v "$w" 2>/dev/null) || continue; case $w in /*) ;; *) continue ;; esac ;; esac
     if printf '%s' "${w##*/}" | grep -Eq "$TOOLS"; then first=${first:-$w}; continue; fi
     printf '%s' "$w"; return
@@ -113,11 +115,13 @@ of_the_system() { case $1 in /bin/* | /sbin/* | /usr/bin/* | /usr/sbin/* | /usr/
 
 # start HOW COMMAND STEP [NAME] : one thing that starts by itself, and the name it goes by
 start() {
-  local how=$1 line=$2 step=$3 file key signs
+  local how=$1 line=$2 step=$3 file key signs host
   [ -n "$line" ] || return 0
   file=$(main_file "$line"); signs=$(printf '%s\n' "$line" | grep -Eiv "$KNOWN_INSTALLERS" | cut -c1-4000 | command_signs)
   # A system tool is not to blame for what it was told to do. The command is.
   [ -n "$signs" ] && of_the_system "$file" && file=''
+  host=$(printf '%s' "$line" | grep -Eiv "$KNOWN_INSTALLERS" | grep -Eo '(curl|wget|nc|ncat) .*' | grep -Eio 'https?://[^/ "'"'"':|;&)]+' | sed 's#.*//##' | grep -Eiv "$KNOWN_HOSTS" | head -1)
+  [ -n "$host" ] && signs="${signs:+$signs$'\n'}net${T}50${T}contacts $(clean "$host" 60) by itself, again and again" && of_the_system "$file" && file=''
   if [ -n "$file" ]; then key=$file; elif [ -n "$signs" ]; then key="command: $line"; else return 0; fi
   signs=$(printf '%s' "$signs" | tr '\t\n' '~|'); step=$(pack "$step"); file=$(pack "${4:-}")
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(pack "$key")" "$how" "$(pack "$line")" "${step:--}" "${signs:--}" "${file:--}" >>"$STATE/started"
@@ -145,12 +149,13 @@ startup_mac() {
   [ -n "$ADMIN" ] || gap 'Login items kept by macOS itself' 'needs admin rights'
 }
 startup_linux() {
-  local f l n line
+  local f l n line how
   # Services: everything people or programs added, plus anything among the system's own that no package brought
   while IFS= read -r f; do
     case $f in "$ME"/*) n="unit-off:user $f" ;; *) n="unit-off:system $f" ;; esac
-    while IFS= read -r l; do start "a system service starts it (${f##*/})" "${l//%h/$ME}" "$n" "${f##*/}"; done < <(sed -n 's/^Exec\(Start\|StartPre\|StartPost\)=[-@:+!]*//p' "$f" 2>/dev/null | grep . | head -4)
-  done < <(find /etc/systemd/system /etc/systemd/user "$ME/.config/systemd/user" /usr/local/lib/systemd/system -maxdepth 2 -name '*.service' -type f 2>/dev/null; find /usr/lib/systemd/system /lib/systemd/system /usr/lib/systemd/user -maxdepth 1 -name '*.service' -type f 2>/dev/null | unowned)
+    case $f in *.service.d/*) how="it was slipped into an existing service ($(basename "$(dirname "$f")" .d))" ;; *) how="a system service starts it (${f##*/})" ;; esac
+    while IFS= read -r l; do start "$how" "${l//%h/$ME}" "$n" "${f##*/}"; done < <(sed -n 's/^Exec\(Start\|StartPre\|StartPost\)=[-@:+!]*//p' "$f" 2>/dev/null | grep . | head -4)
+  done < <(find /etc/systemd/system /etc/systemd/user "$ME/.config/systemd/user" /usr/local/lib/systemd/system -maxdepth 2 \( -name '*.service' -o -path '*.service.d/*.conf' \) -type f 2>/dev/null; find /usr/lib/systemd/system /lib/systemd/system /usr/lib/systemd/user -maxdepth 1 -name '*.service' -type f 2>/dev/null | unowned)
   for f in "$ME"/.config/autostart/*.desktop /etc/xdg/autostart/*.desktop; do
     [ -f "$f" ] || continue; grep -qi '^Hidden=true\|^X-GNOME-Autostart-enabled=false' "$f" && continue
     start 'starts every time you log in' "$(sed -n 's/^Exec=//p' "$f" | head -1 | sed 's/ %[a-zA-Z]//g')" "quarantine:$f" "${f##*/}"
@@ -158,12 +163,16 @@ startup_linux() {
   if [ -s /etc/ld.so.preload ]; then for f in $(cat /etc/ld.so.preload); do sign "$f" start 60 'forces itself into every program on this computer'; sign "$f" trick 50 'hides the way rootkits do'; link "$f" 'loaded into every program' "$f" "line-off:/etc/ld.so.preload|$f"; done; fi
   while IFS= read -r l; do start 'runs when the computer starts (rc.local)' "$l" "line-off:/etc/rc.local|$l"; done < <(lines_of /etc/rc.local | grep -v '^exit')
   # Folders whose scripts the system runs by itself. Only what no package brought
-  while IFS= read -r f; do start "the system runs it by itself ($(dirname "$f"))" "\"$f\"" "quarantine:$f"; done < <(find /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly /etc/update-motd.d /etc/NetworkManager/dispatcher.d /etc/init.d /etc/X11/Xsession.d /usr/lib/systemd/system-generators /etc/systemd/system-generators -type f 2>/dev/null | unowned)
+  while IFS= read -r f; do start "the system runs it by itself ($(dirname "$f"))" "\"$f\"" "quarantine:$f"; [ "$(vouch "$f")" = none ] && sign "$f" place 40 'sits in a folder whose contents run with full rights, but no package brought it'; done < <(find /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly /etc/update-motd.d /etc/NetworkManager/dispatcher.d /etc/init.d /etc/X11/Xsession.d /usr/lib/systemd/system-generators /etc/systemd/system-generators -type f 2>/dev/null | unowned)
   for f in /etc/udev/rules.d/*.rules /etc/apt/apt.conf.d/*; do
     [ -r "$f" ] && while IFS= read -r l; do line=$(printf '%s' "$l" | sed -E 's/.*(RUN(\{program\})?\+?=|Invoke[^"]*)[^"]*"([^"]*)".*/\3/'); start "the system runs it by itself (${f##*/})" "$line" "line-off:$f|$l"; done < <(lines_of "$f" | grep -E 'RUN(\{program\})?\+?="|(Pre|Post)-Invoke[^"]*"')
   done
   # Programs that sit among the system's own, but that no package brought
   while IFS= read -r f; do sign "$f" place 40 'sits among the programs of the system, but no package brought it'; name_signs "$f" | add_signs "$f"; script_signs_of "$f"; done < <(find /usr/bin /usr/sbin /usr/lib/systemd /usr/libexec -maxdepth 1 -type f -perm -0100 ! -name policy-rc.d 2>/dev/null | unowned | head -40)
+  while IFS= read -r f; do sign "$f" core 60 'can be loaded into the core of Linux, but no package brought it'; n=${f##*/}; grep -rqsw -- "${n%%.ko*}" /etc/modules /etc/modules-load.d && link "$f" 'is loaded when the computer starts' "${n%%.ko*}" ''; done < <(find /lib/modules -name '*.ko*' -type f ! -path '*/updates/*' ! -path '*/dkms/*' 2>/dev/null | unowned | grep -Ev '/(nvidia|vbox|zfs|spl|wl|v4l2loopback|vmmon|vmnet|r8168|rtl)' | head -10)
+  while IFS= read -r l; do sign "$l" trick 50 'is searched for shared program parts before the real ones'; link "$l" 'listed in /etc/ld.so.conf.d' "$l" ''; done < <(grep -rhsE '^/(tmp|var/tmp|dev/shm|home)/' /etc/ld.so.conf /etc/ld.so.conf.d)
+  for f in /var/spool/cron/atjobs/* /var/spool/at/*; do [ -f "$f" ] && [ -r "$f" ] && script_signs "$f" | add_signs "$f" && link "$f" 'a one-time job starts it (at)' "$f" "quarantine:$f"; done
+  while IFS= read -r f; do sign "$f" web 70 'a web page that runs any command a visitor sends it'; sign "$f" door 40 'lets strangers in from outside'; done < <(at_most 8 grep -rlEi --include='*.php' --include='*.phtml' '(eval|assert)[[:space:]]*\([^)]*(base64_decode|gzinflate|str_rot13|\$_(get|post|request|cookie))|(system|exec|passthru|shell_exec|popen|proc_open)[[:space:]]*\([^)]*\$_(get|post|request|cookie|server)' /var/www /srv/http /srv/www /usr/share/nginx/html 2>/dev/null | head -10)
   login_system
 }
 # The part of Linux that checks passwords. Whatever is added here sees every one of them.
@@ -180,7 +189,12 @@ login_system() {
 script_signs_of() { case $(vouch "$1") in script) script_signs "$1" | add_signs "$1" ;; *) case $1 in *.py | *.sh | *.js | *.mjs | *.cjs | *.pl | *.rb) script_signs "$1" | add_signs "$1" ;; esac ;; esac; }
 
 startup_shared() {
-  local f l line n user
+  local f l line n user step
+  # Stand-ins: found before the real command, so they get started instead of it
+  for f in /usr/local/sbin /usr/local/bin "$ME/bin" "$ME/.local/bin"; do for n in sudo su doas passwd login apt apt-get dnf yum pacman dpkg rpm systemctl crontab ssh scp sshd gpg ps top ls netstat ss lsof last who security codesign spctl; do
+    [ -f "$f/$n" ] && [ "$(vouch "$f/$n")" != apple ] || continue; case $(vouch "$f/$n") in package*) continue ;; esac; [ -L "$f/$n" ] && case $(readlink "$f/$n") in */Cellar/* | */homebrew/* | */nix/*) continue ;; esac
+    line=$(PATH=/usr/bin:/bin:/usr/sbin:/sbin command -v "$n") && { sign "$f/$n" name 60 "gets started instead of the real $line"; script_signs_of "$f/$n"; link "$f/$n" "runs whenever someone types $n" "$n" "quarantine:$f/$n"; }
+  done; done
   # Timed jobs: the person's own, the system's, and with admin rights everybody else's
   while IFS= read -r l; do start 'a timed job starts it (cron)' "$(printf '%s' "$l" | sed -E 's/^[[:space:]]*(@[a-z]+|([^[:space:]]+[[:space:]]+){5})//')" "cron-off:$l"; done < <(crontab -l ${PERSON:+-u "$PERSON"} 2>/dev/null | grep -Ev '^[[:space:]]*(#|$|[A-Za-z_]+=)')
   for f in /etc/crontab /etc/cron.d/*; do [ -f "$f" ] && while IFS= read -r l; do start "a timed job starts it (${f##*/})" "$(printf '%s' "$l" | sed -E 's/^[[:space:]]*(@[a-z]+[[:space:]]+[^[:space:]]+|([^[:space:]]+[[:space:]]+){6})//')" "line-off:$f|$l"; done < <(lines_of "$f" | grep -Ev '^[[:space:]]*[A-Za-z_]+='); done
@@ -190,9 +204,10 @@ startup_shared() {
     /etc/profile /etc/profile.d/* /etc/bash.bashrc /etc/bashrc /etc/zshrc /etc/zsh/* /etc/environment /etc/ssh/sshrc; do
     [ -f "$f" ] && [ -r "$f" ] || continue
     while IFS= read -r n; do
-      l=$(sed -n "${n}p" "$f"); line=$(printf '%s\n' "$l" | grep -Eiv "$KNOWN_INSTALLERS" | command_signs | awk -F'\t' '$2 >= 40'); [ -n "$line" ] || { printf '%s' "$l" | grep -Eq 'alias (sudo|su|ssh)=.*(tee|/tmp|curl|nc )' && line="trick${T}80${T}replaces a safe command with its own version"; }
-      [ -n "$line" ] && { printf '%s\n' "$line" | add_signs "command: $l"; sign "command: $l" start 30 'runs again and again by itself'; link "command: $l" "runs every time a terminal opens or someone logs in (${f##*/})" "$l" "line-off:$f|$l"; }
-    done < <(plain <"$f" | cut -c1-4000 | LC_ALL=C grep -nE -- "$ANY_RULE|alias (sudo|su|ssh)=" | grep -Ev '^[0-9]+:[[:space:]]*#' | cut -d: -f1 | head -40)
+      l=$(sed -n "${n}p" "$f"); line=$(printf '%s\n' "$l" | grep -Eiv "$KNOWN_INSTALLERS" | command_signs | awk -F'\t' '$2 >= 40'); if [ -z "$line" ] && printf '%s' "$l" | grep -Eq '^[[:space:]]*((function[[:space:]]+)?(sudo|su|ssh|passwd|doas)[[:space:]]*\(\)|alias (sudo|su|ssh)=.*(tee|/tmp|curl|nc ))'; then line="trick${T}60${T}replaces a command that asks for your password with its own version"; sed -n "${n},$((n + 12))p" "$f" | grep -Eq 'read .*-[a-z]*s|sudo -S|>>' && line="$line"$'\n'"steal${T}60${T}keeps the password you type"; fi
+      [ -n "$line" ] && { printf '%s\n' "$line" | add_signs "command: $l"; sign "command: $l" start 30 'runs again and again by itself'; case $line in *'replaces a command that asks'*'()'* | *'replaces a command that asks'*) case $l in *'{'*'}'*) step="line-off:$f|$l" ;; *'{'* | *'()'*) step='' ;; *) step="line-off:$f|$l" ;; esac ;; *) step="line-off:$f|$l" ;; esac   # half a function would break the terminal
+        link "command: $l" "runs every time a terminal opens or someone logs in (${f##*/})" "$l" "$step"; }
+    done < <(plain <"$f" | cut -c1-4000 | LC_ALL=C grep -nE -- "$ANY_RULE|alias (sudo|su|ssh)=|^[[:space:]]*(function +)?(sudo|su|ssh|passwd|doas) *\(\)" | grep -Ev '^[0-9]+:[[:space:]]*#' | cut -d: -f1 | head -40)
   done
   # Code that rides along with tools developers use all day
   for f in "$ME/.gitconfig" "$ME/.config/git/config" /etc/gitconfig; do
@@ -215,7 +230,7 @@ find_startup() {
     f=$(unpack "$key"); step=$(unpack "$step"); [ "$step" = - ] && step=''; [ "$packed" = - ] && packed=''
     case $f in 'command: '*) ;; *)
       if [ ! -e "$f" ]; then
-        if [ -z "$packed" ]; then case $step in launch-off:* | quarantine:*) [ -d "$(dirname "$f")" ] || [ $SYSTEM = mac ] && { gone=$((gone + 1)); gone_what=${gone_what:-$f}; gone_steps="$gone_steps$step"$'\n'; } ;; esac; continue; fi
+        if [ -z "$packed" ]; then case $f in /mnt/* | /media/* | /run/media/* | /Volumes/*) continue ;; esac; case $step in launch-off:* | quarantine:* | unit-off:*) case $step in unit-off:*) case " $(systemctl list-unit-files --state=masked --no-legend 2>/dev/null) " in *" ${step##*/} "*) continue ;; esac ;; esac; grep -qs '^Condition\(Path\|File\)' "${step#* }" && continue; [ -d "$(dirname "$f")" ] || [ $SYSTEM = mac ] && { gone=$((gone + 1)); gone_what=${gone_what:-$f}; gone_steps="$gone_steps$step"$'\n'; } ;; esac; continue; fi
       else
         name_signs "$f" | add_signs "$f"; who=$(vouch "$f")
         case $who in none | adhoc | changed | script)
@@ -224,7 +239,7 @@ find_startup() {
           script_signs_of "$f" ;;
         esac
         # Something the system starts with full rights, that anyone may change, gives full rights to anyone
-        case $step in unit-off:system* | line-off:/etc/* | line-off:/var/* | quarantine:/etc/* | launch-off:/Library/LaunchDaemons/*) [ -n "$(find -L "$f" -maxdepth 0 -perm -0002 2>/dev/null)" ] && case "$open_steps" in *":$f"$'\n'*) ;; *) open="${open:+$open, }$f"; open_steps="${open_steps}close:$f"$'\n' ;; esac ;; esac
+        case $step in unit-off:system* | line-off:/etc/* | line-off:/var/* | quarantine:/etc/* | launch-off:/Library/LaunchDaemons/*) [ -n "$(find -L "$f" -maxdepth 0 -type f -perm -0002 2>/dev/null)" ] && case "$open_steps" in *":$f"$'\n'*) ;; *) open="${open:+$open, }$f"; open_steps="${open_steps}close:$f"$'\n' ;; esac ;; esac
       fi ;;
     esac
     if [ -n "$packed" ]; then
@@ -510,13 +525,13 @@ judge() {
     rating=$(printf '%s\n' "$all" | cut -f1,2 | rate); [ -n "$rating" ] || continue
     if [ -f "$f" ]; then name=$(ask_antivirus "$f"); case $name in '' | clean) ;; *) all="proof${T}200${T}your antivirus calls it $(quote "$name" 60)"$'\n'"$all"; rating=Danger ;; esac; fi
     starts=$(awk -F'\t' -v k="$key" '$1 == k && $2 != "running right now"' "$STATE/links"); runs=$(awk -F'\t' -v k="$key" '$1 == k && $2 == "running right now"' "$STATE/links")
-    case $'\n'$all in *$'\n'proof*) title=Malware ;; *$'\n'name*) title='Program pretending to be part of the system' ;; *$'\n'disguise*) title='Program disguised as something else' ;; *$'\n'miner*) title='Cryptocurrency miner' ;; *$'\n'steal*) title='Possible password thief' ;; *$'\n'ai*) title='File that tries to give orders to AI scanners' ;; *$'\n'download* | *$'\n'trick* | *$'\n'hidden*) case $f in 'command: '* | *.sh | *.command | *.py) title='Suspicious command or script' ;; *) title='Suspicious program' ;; esac ;; *$'\n'place*) title='Program hiding in an odd place' ;; *) title='Unknown program' ;; esac
-    if [ -n "$starts" ]; then title="$title that starts by itself"; elif [ -n "$runs" ]; then title="$title, running right now"; fi
+    case $'\n'$all in *$'\n'proof*) title=Malware ;; *$'\n'web*) title='Web page that takes orders from strangers' ;; *$'\n'core*) title='Unknown part for the core of Linux' ;; *$'\n'rights*) title='Program that hands out full control' ;; *$'\n'name*) title='Program pretending to be part of the system' ;; *$'\n'disguise*) title='Program disguised as something else' ;; *$'\n'miner*) title='Cryptocurrency miner' ;; *$'\n'steal*) title='Possible password thief' ;; *$'\n'ai*) title='File that tries to give orders to AI scanners' ;; *$'\n'download* | *$'\n'trick* | *$'\n'hidden*) case $f in 'command: '* | *.sh | *.command | *.py) title='Suspicious command or script' ;; *) title='Suspicious program' ;; esac ;; *$'\n'place*) title='Program hiding in an odd place' ;; *$'\n'net*) title='Something that contacts an unknown place' ;; *) title='Unknown program' ;; esac
+    if [ -n "$starts" ]; then case $title in *' that '*) title="$title and starts by itself" ;; *) title="$title that starts by itself" ;; esac; elif [ -n "$runs" ]; then title="$title, running right now"; fi
     why=$(printf '%s\n' "$all" | sort -t"$T" -k2,2nr | cut -f3 | awk '!seen[$0]++' | head -5 | paste -sd';' - | sed 's/;/; /g'); [ -n "$starts" ] && why="$why; $(printf '%s\n' "$starts" | cut -f2 | sort -u | head -2 | paste -sd';' - | sed 's/;/; /g')"
     steps=$(printf '%s\n%s\n' "$runs" "$starts" | grep . | cut -f4 | while IFS= read -r l; do unpack "$l"; echo; done)
-    [ -n "$runs" ] && how='stop it'; [ -n "$starts" ] && how="${how:+$how, }remove what starts it"
+    [ -n "$runs" ] && how='stop it'; [ -n "$(printf '%s\n' "$starts" | cut -f4 | grep .)" ] && how="${how:+$how, }remove what starts it"
     case $f in 'command: '*) ;; *) if [ -e "$f" ]; then how="${how:+$how, }quarantine it"; steps="$steps"$'\n'"quarantine:$f"; fi ;; esac
-    case $how in '') how='look into it by hand' ;; 'stop it') how='stop it. It could be started again, so find out where it came from' ;; *) how="$how. Can be undone" ;; esac
+    case $how in '') how="take it out by hand: $(printf '%s\n' "$starts" | cut -f2 | head -1)"; [ -n "$starts" ] || how='look into it by hand' ;; 'stop it') how='stop it. It could be started again, so find out where it came from' ;; *) how="$how. Can be undone" ;; esac
     finding "$f" "$rating" "$title" "${f#command: }" "$why" "$how" "$(printf '%s\n' "$steps" | grep .)"
   done
 }

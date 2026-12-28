@@ -71,6 +71,10 @@ test_updates() {
     else found=1; gap 'Waiting updates' 'AntiDome does not know the update tool of this Linux'; fi
     [ -e /var/run/reboot-required ] && finding restart 'Tidy up' 'A restart is needed to finish the updates' '' 'until then the fixes are not in place' 'restart the computer' ''
   fi
+  if [ $SYSTEM = linux ]; then
+    id=$( { grep -rhsE '^[^#]*(trusted=yes|allow-insecure=yes)' /etc/apt/sources.list /etc/apt/sources.list.d; grep -rhsiE '^Trusted: *yes' /etc/apt/sources.list.d; grep -rlsE '^gpgcheck *= *0' /etc/yum.repos.d; grep -hsE '^SigLevel *= *(Never|TrustAll)' /etc/pacman.conf; } | grep -Eo 'https?://[^ ]+|/etc/[^ ]+|SigLevel.*|Trusted.*' | joined 3)
+    [ -n "$id" ] && finding unsigned-source 'Weak spot' 'Software is installed from a source nobody checks' "$id" 'the check on who made it is switched off, so whoever runs or copies that source can put anything on this computer, with full rights' 'remove the source in /etc/apt/sources.list.d (or /etc/yum.repos.d), unless the user knows and trusts it' ''
+  fi
   [ -n "$found" ] || good 'no updates waiting'
 }
 
@@ -104,7 +108,24 @@ test_ways_in() {
   # Everyone who can take full control
   f=$(if [ $SYSTEM = mac ]; then dscl . -read /Groups/admin GroupMembership 2>/dev/null | cut -d: -f2-; else for u in sudo wheel admin; do getent group $u 2>/dev/null | cut -d: -f4 | tr ',' ' '; done; fi | tr ' ' '\n' | sort -u | grep -Evx "root|$WHO|" | joined 6)
   [ -n "$f" ] && finding admins 'Tidy up' 'Other accounts have admin rights on this computer' "$f" 'normal for a family member or the person who set it up. Attackers also add such accounts' 'ask the user if they know them' ''
-  if id -nG "$WHO" 2>/dev/null | grep -Eqw 'sudo|wheel|admin' && if [ -n "$ADMIN" ]; then grep -rhEq '^[^#]*NOPASSWD:[[:space:]]*ALL' /etc/sudoers /etc/sudoers.d; else sudo -n -l | grep -q 'NOPASSWD: ALL'; fi 2>/dev/null; then finding sudo-free 'Weak spot' 'Programs can take full control without asking' '' 'admin rights are given without a password, so anything that runs as this user can do anything' 'take NOPASSWD out of the admin settings: sudo visudo, and the files in /etc/sudoers.d' ''; fi
+  if [ -n "$ADMIN" ]; then
+    f=$( { grep -rlE '^[^#]*NOPASSWD:[[:space:]]*ALL' /etc/sudoers /etc/sudoers.d /private/etc/sudoers.d; for p in /etc/polkit-1/rules.d/*.rules; do [ "$(printf '%s\n' "$p" | unowned)" ] && grep -q 'Result\.YES' "$p" && ! grep -q 'action\.id' "$p" && echo "$p"; done; } 2>/dev/null | joined 4)
+  elif id -nG 2>/dev/null | grep -Eqw 'sudo|wheel|admin' || [ -e "$ME/.sudo_as_admin_successful" ] || grep -qs '^sudo ' "$ME/.bash_history" "$ME/.zsh_history"; then f=$(sudo -n -l 2>/dev/null | grep -q 'NOPASSWD: ALL' && echo 'sudo settings'); else f=''; fi
+  [ -n "$f" ] && finding sudo-free 'Weak spot' 'Programs can take full control without asking' "$f" 'admin rights are given without a password, so anything that runs as this user can do anything' 'take NOPASSWD or the "always yes" rule out of these files. For sudo, use: sudo visudo -f FILE' ''
+  if [ -n "$ADMIN" ] && [ -r /etc/shadow ]; then
+    f=$(awk -F: '$2 == "" { print $1 }' /etc/shadow | joined); [ -n "$f" ] && finding no-password 'Weak spot' 'An account has no password at all' "$f" 'anyone who can reach this computer can use it' 'sudo passwd NAME sets one' ''
+    f=$(awk -F: 'NR == FNR { if ($2 ~ /^[$]/) pw[$1] = 1; next } $3 > 0 && $3 < 1000 && ($1 in pw) && $7 !~ /(nologin|false|sync)$/ { print $1 }' /etc/shadow /etc/passwd | joined); [ -n "$f" ] && finding system-login Suspicious 'An account made for a program can be logged into' "$f" 'such accounts normally have no password. Attackers give them one to keep a quiet way in' 'ask the user if they did this. If not: sudo passwd -l NAME locks it' ''
+  fi
+  if [ $SYSTEM = linux ]; then
+    f=$(grep -hsiE '^[[:space:]]*AutomaticLogin[[:space:]]*=[[:space:]]*[a-z]|^[[:space:]]*(autologin-user|User)[[:space:]]*=[[:space:]]*[a-z]' /etc/gdm3/custom.conf /etc/gdm/custom.conf /etc/lightdm/lightdm.conf /etc/sddm.conf /etc/sddm.conf.d/*.conf | sed 's/.*= *//' | sort -u | joined 2)
+    [ -n "$f" ] && finding auto-login 'Weak spot' 'This computer logs in without a password' "$f" 'anyone who opens it is in' 'Settings, Users, Automatic Login: off' ''
+    # Folders that the whole network may change
+    f=$( { awk -F= '/^[[:space:]]*\[/ { if (g && w && s !~ /global|print/) print s; s = $0; gsub(/[][ \t]/, "", s); g = 0; w = 0 } { k = tolower($1); v = tolower($2); gsub(/[ \t]/, "", k); gsub(/[ \t]/, "", v) } (k == "guestok" || k == "public") && v ~ /^(yes|true|1)/ { g = 1 } (k == "writable" || k == "writeable" || k == "writeok") && v ~ /^(yes|true|1)/ { w = 1 } k == "readonly" && v ~ /^(no|false|0)/ { w = 1 } END { if (g && w && s !~ /global|print/) print s }' /etc/samba/smb.conf; grep -E '^[^#]*[[:space:]](\*|0\.0\.0\.0/0)\([^)]*rw' /etc/exports | awk '{ print $1 }'; } 2>/dev/null | sort -u | joined 4)
+    [ -n "$f" ] && finding shares 'Weak spot' 'Folders on this computer can be changed by anyone on the network' "$f" 'ransomware on another computer could reach them' 'in /etc/samba/smb.conf (or /etc/exports) choose who may use them' ''
+    # Is the guard switched off that keeps programs in their place?
+    if [ -r /sys/fs/selinux/enforce ]; then [ "$(cat /sys/fs/selinux/enforce)" = 0 ] && f=SELinux || f=''; elif [ -r /sys/module/apparmor/parameters/enabled ]; then [ "$(cat /sys/module/apparmor/parameters/enabled)" = N ] && f=AppArmor || f=''; else f=''; fi
+    [ -n "$f" ] && finding guard-off 'Weak spot' "The guard that keeps programs in their place is off ($f)" '' 'a program that gets broken into can then reach everything' "$([ "$f" = SELinux ] && echo 'in /etc/selinux/config set SELINUX=enforcing and restart' || echo 'sudo systemctl enable --now apparmor, then restart')" ''
+  fi
   # A second all-powerful account is how an attacker keeps a way back in
   f=$(awk -F: '$3 == 0 && $1 != "root" && $1 !~ /^#/ { print $1 }' /etc/passwd 2>/dev/null | joined)
   [ -n "$f" ] && finding second-root Danger 'A second all-powerful account exists' "$f" 'it has the same number as root, which almost never happens by accident; attackers do this to keep a way back in' 'ask the user if they made it. If not, treat this computer as broken into' ''
@@ -144,6 +165,10 @@ test_internet() {
     odd=$( { security dump-trust-settings; security dump-trust-settings -d; } 2>/dev/null | sed -n 's/^Cert [0-9]*: //p' | sort -u | joined)
     [ -n "$odd" ] && finding root-certificates Suspicious 'Extra security certificates are trusted for every website' "$odd" 'someone added them by hand; whoever made one could read traffic that should be private' 'open Keychain Access, find them, and delete the ones the user or their work does not recognise' ''
   else
+    odd=$( { sed -n 's/^DNS=//p' /etc/systemd/resolved.conf /etc/systemd/resolved.conf.d/*.conf | tr ' ' '\n' | sed 's/#.*//'; [ -L /etc/resolv.conf ] || grep -qi 'generated by\|docker' /etc/resolv.conf || sed -n 's/^nameserver *//p' /etc/resolv.conf; grep -hs '^dns=' /etc/NetworkManager/system-connections/* | cut -d= -f2 | tr ';,' '\n\n'; } 2>/dev/null | grep -E '^[0-9a-f:.]+$' | sort -u | grep -Ev "$KNOWN_DNS" | joined)
+    [ -n "$odd" ] && finding dns Suspicious 'This computer asks an unknown server where websites are' "$odd" 'the address was set by hand and is not a well-known one; whoever runs it can send you to fake websites' 'network settings, your connection, IPv4: set DNS back to automatic' ''
+    odd=$( { grep -rhsiE '^[^#]*(https?|all|socks|ftp)_?(proxy)?[[:space:]]*[= ][^=]*://[^[:space:]]+:[0-9]+' /etc/environment /etc/profile.d /etc/apt/apt.conf.d /etc/NetworkManager/system-connections "$ME/.profile" "$ME/.bashrc" "$ME/.zshrc" "$ME/.config/environment.d"; have gsettings && case $(gsettings get org.gnome.system.proxy mode) in (*manual*) for s in http https socks; do echo "x://$(gsettings get org.gnome.system.proxy.$s host | tr -d "'"):$(gsettings get org.gnome.system.proxy.$s port)"; done ;; (*auto*) gsettings get org.gnome.system.proxy autoconfig-url ;; esac; } 2>/dev/null | grep -Eo '://[^/"[:space:]]+:[0-9]+' | sed 's#://##; s#.*@##' | grep -Ev '^(localhost|127\.|:)' | sort -u | joined 3)
+    [ -n "$odd" ] && finding proxy Suspicious 'Your internet traffic goes through a middleman (proxy)' "$odd" 'everything you do online passes through it first' 'network settings, Proxy: off, unless the user set it up. It can also be set in /etc/environment or the network profile' ''
     odd=$(find /usr/local/share/ca-certificates /etc/pki/ca-trust/source/anchors -type f 2>/dev/null | sed 's#.*/##' | joined)
     [ -n "$odd" ] && finding root-certificates Suspicious 'Extra security certificates are trusted for every website' "$odd" 'someone added them by hand; whoever made one could read traffic that should be private' 'take the ones the user or their work does not recognise out of /usr/local/share/ca-certificates, then run: sudo update-ca-certificates --fresh' ''
   fi

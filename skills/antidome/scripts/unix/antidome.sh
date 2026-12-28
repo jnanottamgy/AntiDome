@@ -10,6 +10,10 @@
 # Options: --fresh (start over), --seconds N, --home FOLDER. Put sudo in front to see more.
 # Works with the old bash 3.2 that every Mac has.
 
+# Malware can slip its own code into the shell's surroundings. Start again without any of that.
+unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT DYLD_INSERT_LIBRARIES DYLD_LIBRARY_PATH BASH_ENV ENV
+case $- in *p*) ;; *) [ -x /bin/bash ] && exec /bin/bash -p "$0" "$@" ;; esac
+
 VERSION=1.0.0
 STARTED_AT=$(date +%s)
 umask 077
@@ -18,7 +22,7 @@ SKILL=$(cd "$here/../.." && pwd)
 DATA=${ANTIDOME_DATA:-$SKILL/data}
 OS=$(uname -s)
 [ "$OS" = Darwin ] && SYSTEM=mac || SYSTEM=linux
-PATH=$PATH:/usr/sbin:/sbin
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH   # the real tools first, not somebody's stand-ins
 
 # ---------------------------------------------------------------- what was asked
 
@@ -213,9 +217,9 @@ section() { # RATING HEADING MAX
   printf '\n%s\n' "$2"
   while IFS='|' read -r id n rating title what why how steps new; do
     shown=$((shown + 1))
-    if [ $shown -gt "$3" ]; then case $1 in Danger | Suspicious) ;; *) break ;; esac; echo "[$n] $title${what:+: $(quote "$(unpack "${what//%7C/|}")" 90)}"; continue; fi   # these are always listed, however many there are
+    if [ $shown -gt "$3" ]; then case $1 in Danger | Suspicious) ;; *) break ;; esac; echo "[$n] $title${what:+: $(quote "$(unpack "${what//%7C/|}")" 80)}"; continue; fi   # these are always listed, however many there are
     [ "$many" = yes ] && new=''; echo "[$n] $title${new:+ (NEW since the last scan)}"
-    [ -n "$what" ] && echo "    what: $(quote "$(unpack "${what//%7C/|}")" 130)"
+    [ -n "$what" ] && echo "    what: $(quote "$(unpack "${what//%7C/|}")" 115)"
     [ -n "$why" ] && echo "    why:  $why"
     echo "    fix:  $how"
   done < <(sed 's/|/%7C/g' "$WORK/section" | tr '\t' '|')
@@ -229,10 +233,10 @@ report() {
   else echo "Progress: first look, $step of $FIRST_LOOK checks done. NOT FINISHED: run scan again to carry on."; fi
   work_machine && echo 'This looks like a work computer. Look, but let the IT team do the fixing.'
   local new; new=$(awk -F'\t' '$9 == "new"' "$STATE/findings" | wc -l | tr -d ' '); [ "$new" -gt 5 ] && echo "$new of the items below are new since the last scan."
-  section Danger DANGER 8
-  section Suspicious 'SUSPICIOUS (use show before telling the user what it is)' 6
+  section Danger DANGER 7
+  section Suspicious 'SUSPICIOUS (use show before telling the user what it is)' 5
   section 'Weak spot' 'WEAK SPOTS' 7
-  section 'Tidy up' 'TIDY UP' 5
+  section 'Tidy up' 'TIDY UP' 4
   [ -s "$STATE/good" ] && printf '\nGOOD: %s\n' "$(paste -sd'~' "$STATE/good" | sed 's/~/; /g')"
   if [ -s "$STATE/gaps" ]; then
     printf '\nNOT CHECKED (never call these clean)\n'; sort "$STATE/gaps" | awk -F'\t' '{ print "- " $1 ": " $2 }'

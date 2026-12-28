@@ -66,7 +66,7 @@ function Invoke-Step($d) {
             if ($d.type -eq 'reg-remove') { if ($had) { $k.DeleteValue($d.name) } } else { $k.SetValue($d.name, $d.value, $(if ($had) { $k.GetValueKind($d.name) } elseif ($d.value -is [string]) { 'String' } else { 'DWord' })) }
             $k.Close(); if ($d.secret) { return @{ type = 'none' } }; return $back
         }
-        'key-remove' { $file = Join-Path $Vault "$([guid]::NewGuid().ToString('N')).reg"; [void][IO.Directory]::CreateDirectory($Vault); & reg.exe export $d.key $file /y 2>&1 | Out-Null; if (-not [IO.File]::Exists($file)) { throw 'could not make a copy first, so nothing was removed' }; $hive, $sub = Split-Hive $d.key; $hive.DeleteSubKeyTree($sub); return @{ type = 'reg-import'; file = $file } }
+        'key-remove' { $file = Join-Path $Vault "$([guid]::NewGuid().ToString('N')).reg"; [void][IO.Directory]::CreateDirectory($Vault); & "$Win\System32\reg.exe" export $d.key $file /y 2>&1 | Out-Null; if (-not [IO.File]::Exists($file)) { throw 'could not make a copy first, so nothing was removed' }; $hive, $sub = Split-Hive $d.key; $hive.DeleteSubKeyTree($sub); return @{ type = 'reg-import'; file = $file } }
         'task-off' { $t = Get-Task $d.path; $t.Enabled = $false; return @{ type = 'task-on'; path = $d.path } }
         'service-off' { $k = "HKLM\SYSTEM\CurrentControlSet\Services\$($d.name)"; $was = [int](Get-Reg $k 'Start'); $ran = (Get-Service $d.name -ErrorAction SilentlyContinue).Status -eq 'Running'; if ($ran) { Stop-Service $d.name -Force -ErrorAction SilentlyContinue }; $back = Invoke-Step @{ type = 'reg-set'; key = $k; name = 'Start'; value = 4 }; return @{ type = 'service-back'; name = $d.name; reg = $back; ran = $ran; was = $was } }
         'service-on' { return Invoke-Step @{ type = 'reg-set'; key = "HKLM\SYSTEM\CurrentControlSet\Services\$($d.name)"; name = 'Start'; value = [int]$d.start } }
@@ -130,7 +130,7 @@ function Undo-Step($b) {
     switch ($b.type) {
         'none' { return }
         'reg-back' { $hive, $sub = Split-Hive $b.key; $k = $hive.CreateSubKey($sub); if ($b.had) { $v = $b.value; if ($b.kind -eq 'Binary') { $v = [Convert]::FromBase64String($v) } elseif ($b.kind -eq 'MultiString') { $v = [string[]]@($v) } elseif ($b.kind -eq 'DWord') { $v = [BitConverter]::ToInt32([BitConverter]::GetBytes([long]$v), 0) }; $k.SetValue($b.name, $v, $b.kind) } elseif ($k.GetValueNames() -contains $b.name) { $k.DeleteValue($b.name) }; $k.Close(); return }
-        'reg-import' { & reg.exe import $b.file 2>&1 | Out-Null; if ($LASTEXITCODE) { throw 'Windows refused to put the registry key back' }; [IO.File]::Delete($b.file); return }
+        'reg-import' { & "$Win\System32\reg.exe" import $b.file 2>&1 | Out-Null; if ($LASTEXITCODE) { throw 'Windows refused to put the registry key back' }; [IO.File]::Delete($b.file); return }
         'task-on' { (Get-Task $b.path).Enabled = $true; return }
         'service-back' { Undo-Step $b.reg; if ($b.ran) { Start-Service $b.name -ErrorAction SilentlyContinue }; return }
         'mof' { & "$Win\System32\wbem\mofcomp.exe" $b.file 2>&1 | Out-Null; if ($LASTEXITCODE) { throw 'Windows refused to put the watcher back' }; [IO.File]::Delete($b.file); return }

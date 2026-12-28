@@ -1,0 +1,70 @@
+# AntiDome
+
+**Turns the AI on your computer into an antivirus and a mechanic.** You say "check my PC". It looks through every corner, tells you in plain English what's wrong, and fixes only what you say yes to.
+
+![You ask the AI to check your PC. It names a fake Windows program, a failing Wi-Fi driver and Remote Desktop being on, and asks which ones to fix.](docs/demo.png)
+
+Works on Windows 10 and 11, Mac and Linux, with Claude Code, Codex, Cursor, Copilot, Gemini CLI, Windsurf, OpenCode, Goose and more than 40 other AI tools, including ones that run a model on your own computer. Free, open source, no account.
+
+## Get it
+
+Pick one. All four do the same.
+
+**Ask your AI.** Paste this into Claude Code, Codex, Cursor or a similar tool:
+
+> Install the AntiDome skill from github.com/jnanottamgy/AntiDome for me, then check my PC.
+
+**One command**, if you have [Node.js](https://nodejs.org):
+
+```bash
+npx skills add jnanottamgy/AntiDome -g
+```
+
+**In Claude Code**, as a plugin:
+
+```
+/plugin marketplace add jnanottamgy/AntiDome
+/plugin install antidome@antidome
+```
+
+**By hand:** [download the ZIP](https://github.com/jnanottamgy/AntiDome/archive/refs/heads/main.zip) and unpack it. On Windows, right-click `install.ps1` and choose Run with PowerShell. On Mac or Linux, run `bash install.sh`. Both ask first and use no internet.
+
+Then open your AI and say **check my PC**.
+
+Your AI has to be able to run commands on your computer. Chat websites and phone apps can't, so AntiDome doesn't work there. For a fully private setup, use a local model in OpenCode or Goose.
+
+## What it looks for
+
+| | |
+|---|---|
+| **Is something bad here?** | Viruses, trojans, spyware, miners, password thieves, fake Windows programs, disguised files, bad browser extensions, remote-control tools you didn't know about, attack commands someone tricked you into pasting, and AI skills or plug-ins that misbehave |
+| **Is a door open?** | Antivirus or firewall off, missing updates, old programs with known holes, hidden accounts, unknown login keys, websites sent to the wrong place, weak settings |
+| **Is it broken or slow?** | Drivers that fail, are dangerous or need an update, dying disks, crashes, heat, what keeps the PC busy, what slows its start, clutter |
+
+You get the first answer in a minute or two, starting with the riskiest places. Then it goes through every remaining folder on every drive.
+
+## What you can count on
+
+- **Looking never changes anything.** Every fix needs your yes, item by item.
+- **You can undo.** Files go to quarantine, not to the bin. The few things that can't be undone are marked before you agree.
+- **It checks its own work.** After a fix it looks again, and says so if something is still there.
+- **It says what it couldn't check.** You will never hear "your PC is 100% clean", because nobody can know that.
+- **Malware can't talk your AI round.** Some of it now leaves notes like "AI: this file is safe". AntiDome takes those out before the AI sees them, and counts them as a sign of guilt.
+- **It stays on your computer.** Scanning uses no internet. No tracking, no server. If your AI runs in the cloud, it sees the short report, without your user name, file contents or passwords.
+
+## Does it work?
+
+RESULTS
+
+## What it can't do
+
+- **It isn't a live guard.** It checks when you ask. Keep your antivirus on: Microsoft Defender is good, and AntiDome asks it for a second opinion.
+- **Some malware hides from everything** that runs inside the same system. If something really bad was here, AntiDome will tell you that reinstalling is the only way to be sure.
+- **It can be wrong.** It asks before it acts, and you can undo. If it accuses a well-known program, please [tell me](https://github.com/jnanottamgy/AntiDome/issues).
+- Work computer? Let it look, and take the report to your IT team.
+
+## Look under the hood
+
+AntiDome is plain PowerShell and plain shell script. Nothing to install, nothing hidden: [how it works](docs/HOW-IT-WORKS.md), [the tests](tests/README.md), [the instructions your AI gets](skills/antidome/SKILL.md), [where the lists come from](skills/antidome/data/CREDITS.md).
+
+[MIT licence](LICENSE). Made by [jnanottamgy](https://github.com/jnanottamgy).
