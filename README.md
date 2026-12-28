@@ -65,7 +65,8 @@ We test it in two ways, and tell you both results.
 |---|---|---|---|---|
 | Windows 11 | 86 of 86 | 49 of 49 | 71 seconds | 8 minutes, 850,000 files |
 | Windows 11 without admin rights | 62 of 62 | 29 of 29 | 59 seconds | 8 minutes, 816,000 files |
-| Windows Server | 88 of 88 | 51 of 51 | 75 seconds | 9 minutes, 1.3 million files |
+| Windows Server 2025 | 88 of 88 | 51 of 51 | 75 seconds | 9 minutes, 1.3 million files |
+| Windows Server 2022 | 88 of 88 | 51 of 51 | 92 seconds | 16 minutes, 1.3 million files |
 | Mac | 46 of 46 | 24 of 24 | 30 seconds | 4 minutes, 1.9 million files |
 | Ubuntu | 59 of 59 | 29 of 29 | 21 seconds | 3 minutes, 850,000 files |
 
