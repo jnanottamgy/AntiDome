@@ -2,7 +2,7 @@
 name: antidome
 description: Checks the user's own computer for viruses, trojans, spyware, miners and anything that shouldn't be there, finds security loopholes (protection off, missing updates, open doors), and finds what is broken or slow (bad drivers, failing disks, programs hogging it). Explains in plain English and fixes only what the user approves, with undo. Use when the user says things like "check my PC", "scan my computer", "do I have a virus", "am I hacked", "is this program safe", "my laptop is slow", "driver problem", "blue screen", "clean up my PC", or that a stranger had access to it. Works on Windows, Mac and Linux.
 license: MIT
-compatibility: Needs an AI tool that can run commands on the user's own computer. Windows 10 or 11, macOS 12 or newer, or Linux with bash. Nothing to install, no internet needed to scan.
+compatibility: Needs an AI tool that can run commands on the user's own computer. Windows 10 or 11, a recent macOS, or Linux with bash. Nothing to install, no internet needed to scan.
 metadata:
   author: jnanottamgy
   version: "1.0.0"

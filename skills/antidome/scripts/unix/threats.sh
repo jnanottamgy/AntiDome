@@ -47,7 +47,8 @@ if [ $SYSTEM = mac ]; then SYSTEM_NAMES='^com\.apple\.'; else SYSTEM_NAMES='^(or
 CLAIMS="goes by the name of a part of $([ $SYSTEM = mac ] && echo 'macOS, but Apple did not sign it' || echo 'Linux, but no package brought it')"
 claims_system() { printf '%s' "${1##*/}" | lower | LC_ALL=C grep -Eq "$SYSTEM_NAMES"; }
 # Which of these files (one per line) belong to no installed package? Says nothing on systems without a package list.
-short() { sed 's#^/usr/\(bin\|sbin\|lib\|lib64\)/#/\1/#'; }
+SAME=''; [ -L /usr/lib64 ] && SAME='s#^\(/usr\)\{0,1\}/lib64/#/lib/#;'; [ -L /usr/sbin ] && SAME="$SAME"'s#^\(/usr\)\{0,1\}/sbin/#/bin/#;'   # on some systems these are only second names
+short() { sed "$SAME"'s#^/usr/\(bin\|sbin\|lib\|lib64\)/#/\1/#'; }
 unowned() {
   if [ ! -e "$WORK/owned" ]; then { if have dpkg-query; then cat /var/lib/dpkg/info/*.list; elif have rpm; then rpm -qla; elif have pacman; then pacman -Qlq; fi; have dpkg-divert && dpkg-divert --list | sed 's/.*diversion of \(.*\) to .*/\1/'; } 2>/dev/null | short | LC_ALL=C sort -u >"$WORK/owned"; fi
   if [ -s "$WORK/owned" ]; then short | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$WORK/owned" | while IFS= read -r p; do if [ -e "/usr$p" ]; then echo "/usr$p"; else echo "$p"; fi; done; else cat >/dev/null; fi
@@ -630,6 +631,7 @@ search_drives() {
     closer_look || return 75
   done
   [ -n "$ADMIN" ] || gap 'Folders of other users and the system' 'needs admin rights'
+  [ -d /var/lib/docker ] || [ -d /var/lib/containers ] || [ -d "$ME/.local/share/containers" ] && gap 'Inside containers' 'they are closed off from the rest'
   return 0
 }
 

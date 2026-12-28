@@ -6,6 +6,7 @@
 |---|---|
 | `windows/run.ps1`, `unix/run.sh` | The full test, below |
 | `windows/as-standard-user.ps1` | The same, as a user without admin rights |
+| `unix/families.sh` | Arch, Manjaro, Fedora, Rocky, Debian, Mint and Kali: no false alarm on a clean system, and a fake is found, fixed and put back |
 | `windows/unit.ps1` | The logic alone: reading commands, spotting signs, cleaning text. Safe to run anywhere |
 | `windows/defender.ps1` | Microsoft Defender leaves AntiDome alone and lets it work |
 | `install.ps1`, `install.sh` | The installers |

@@ -4,6 +4,7 @@ name: test
 on:
   push:
     branches: [main, 'build/**']
+    paths-ignore: [README.md, 'docs/**']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -21,6 +22,7 @@ jobs:
           - { name: Windows 11, os: windows-11-arm, shell: powershell, script: run.ps1 }
           - { name: Windows 11 without admin rights, os: windows-11-arm, shell: powershell, script: as-standard-user.ps1 }
           - { name: Windows Server, os: windows-2025, shell: powershell, script: run.ps1 }
+          - { name: Windows Server 2022, os: windows-2022, shell: powershell, script: run.ps1 }   # the closest there is to Windows 10
           - { name: Windows with PowerShell 7, os: windows-2025, shell: pwsh, script: run.ps1 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
@@ -39,6 +41,15 @@ jobs:
         if: matrix.script == 'run.ps1'
         shell: cmd
         run: ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File tests\install.ps1
+
+  families:
+    name: Other Linux families
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Arch, Manjaro, Fedora, Rocky, Debian, Mint, Kali
+        run: bash tests/unix/families.sh
 
   unix:
     name: ${{ matrix.name }}

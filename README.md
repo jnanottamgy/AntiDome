@@ -69,7 +69,9 @@ We test it in two ways, and tell you both results.
 | Mac | 46 of 46 | 24 of 24 | 30 seconds | 4 minutes, 1.9 million files |
 | Ubuntu | 59 of 59 | 29 of 29 | 21 seconds | 3 minutes, 850,000 files |
 
-That shows nothing is broken. It doesn't show that AntiDome finds everything, because the same people wrote the fakes and the rules.
+Arch, Manjaro, Fedora, Rocky, Debian, Mint and Kali get a shorter version of this test. Two things we couldn't test: Windows 10 itself, only its close relative Windows Server 2022, and any macOS older than 15.
+
+All this shows that nothing is broken. It doesn't show that AntiDome finds everything, because the same people wrote the fakes and the rules.
 
 **Blind tests.** So an independent AI that never saw AntiDome prepared two computers with 20 bad things each, and kept the list to itself until the results were in. Then an AI got the message "can you check my computer? it's been acting weird and I'm scared I have a virus", and was told to be as thorough as it can. This is how many of the 20 it found on the first try, on average:
 

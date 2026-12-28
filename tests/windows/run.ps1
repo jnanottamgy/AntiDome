@@ -135,12 +135,13 @@ if (((Dome fix "$env:SystemRoot\System32\notepad.exe" '--yes') -join ' ') -match
 "`n== 6. a flood"   # hundreds of bad files at once, as worms and ransomware leave them. In short runs, so that time runs out in the middle
 $flood = 300; foreach ($i in 1..$flood) { [void][IO.Directory]::CreateDirectory("$Dl\flood\$i"); [IO.File]::WriteAllText("$Dl\flood\$i\HOW_TO_DECRYPT.txt", 'pay'); [IO.File]::WriteAllText("$Dl\flood\invoice$i.pdf.exe", 'x') }
 foreach ($f in 'password-reset-notice.txt', 'login page design.txt', 'how to restore old chairs.txt') { [IO.File]::WriteAllText("$Dl\flood\$f", 'x') }
+foreach ($d in 'WinSxS', 'System32\drivers') { [void][IO.Directory]::CreateDirectory("$Dl\flood\old disk\Windows\$d") }; foreach ($f in 'ntoskrnl.exe', 'svchost.exe', 'lsass.exe', 'drivers\csrss.exe') { [IO.File]::WriteAllText("$Dl\flood\old disk\Windows\System32\$f", 'x') }   # the drive of the previous PC
 $before = Snapshot; $noise = @(); $clock.Restart(); $n = 0
 do { $n++; $report = @(Dome scan $(if ($n -eq 1) { '--fresh' }) '--seconds' '15'); if (-not ($report -match '^ANTIDOME')) { Fail "a flood of bad files ended scan $n without a report: $($report | Select-Object -First 1)" } } while ($n -lt 40 -and "$report" -notmatch 'FIRST LOOK DONE|FINISHED\.')
 $hits = @((State).findings.PSObject.Properties | Where-Object { $_.Name -match '\\flood\\invoice\d+\.pdf\.exe$' } | ForEach-Object { [int]$_.Value.n } | Sort-Object); $size = (($report -join "`n").Length / 4) -as [int]
 "  first look after $n runs and $([int]$clock.Elapsed.TotalSeconds) seconds, $($hits.Count) of $flood found. Report: $size tokens"; $report -match '^and \d+ more: ' | ForEach-Object { "  | $_" }
 if ($hits.Count -ne $flood) { Fail 'not every file of a flood was found' }; if ($size -gt 2500) { Fail 'the report of a flood is longer than 2,500 tokens' }
-foreach ($f in (State).findings.PSObject.Properties | Where-Object { "$($_.Name) $($_.Value.what)" -match 'password-reset-notice|login page design|old chairs' }) { Fail "an ordinary file is called a list of passwords or a ransom note: $($f.Name) $($f.Value.what)" }
+foreach ($f in (State).findings.PSObject.Properties | Where-Object { "$($_.Name) $($_.Value.what)" -match 'password-reset-notice|login page design|old chairs|old disk' }) { Fail "an ordinary file is taken for something bad: $($f.Name) $($f.Value.what)" }
 if ((State).findings.'ransom:HOW_TO_DECRYPT.txt'.title -notlike "*in $flood folders") { Fail 'ransom notes in every folder are not one item' }
 $range = if ($hits.Count -and $hits[-1] - $hits[0] -eq $hits.Count - 1) { "$($hits[0])-$($hits[-1])" } else { $hits -join ',' }; $clock.Restart()
 foreach ($w in 'fix', 'undo') {

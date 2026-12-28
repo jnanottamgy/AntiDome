@@ -67,6 +67,10 @@ function Test-Protection {
 
 # ---------------------------------------------------------------- updates
 
+# What Windows Update already knows, without going online. Some PCs have no such list yet
+function Search-Updates([string]$What) {
+    try { $s = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher(); $s.Online = $false; $s.Search($What).Updates } catch { Add-Gap 'Waiting updates' 'Windows Update keeps no list here yet. Open Settings, Windows Update, Check for updates' }
+}
 function Test-Updates {
     $m = $State.machine; $today = Get-Date
     $searcher = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher(); $searcher.Online = $false   # what Windows already knows. No internet needed
@@ -87,7 +91,7 @@ function Test-Updates {
     if ($null -eq $age) { Add-Gap 'When Windows was last updated' 'Windows keeps no record of it here' }
     elseif ($age -gt 45) { Add-Finding 'windows-stale' 'Weak spot' "Windows has not installed a security update for $age days" '' @('fixes come out every month') 'Settings, Windows Update, Check for updates' @() @{ first = 1 } } else { Add-Good "Windows updated $age days ago" }
 
-    $waiting = @($searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'").Updates | Where-Object { $_.Title -notmatch 'KB(2267602|4052623)|Defender' })
+    $waiting = @(Search-Updates "IsInstalled=0 and IsHidden=0 and Type='Software'" | Where-Object { $_.Title -notmatch 'KB(2267602|4052623)|Defender' })
     if ($waiting) { Add-Finding 'updates-waiting' 'Weak spot' "$($waiting.Count) Windows $(if ($waiting.Count -eq 1) { 'update is' } else { 'updates are' }) waiting to be installed" (($waiting | Select-Object -First 3 | ForEach-Object { $_.Title }) -join '; ') @('they fix known holes') 'install from Windows Update. Cannot be undone from here' @(@{ type = 'update-install'; ids = @($waiting | ForEach-Object { $_.Identity.UpdateID }) }) }
     if ((Open-Key 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Open-Key 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')) { Add-Finding 'restart' 'Tidy up' 'Windows needs a restart to finish its updates' '' @('until then the fixes are not in place') 'restart the PC (Restart, not Shut down)' }
 

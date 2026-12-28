@@ -49,6 +49,9 @@ $old = $State; $State = @{ suspects = @{ quiet = @{ judged = $false; links = @()
 Check 'judging says when time is up' (& { function Left { -20 }; Invoke-Judge }) $false
 Check 'judging says when all are done' (& { function Left { 50 }; function Update-Signatures { }; function Invoke-JudgeOne($k) { $script:turn += "$k " }; Invoke-Judge }) $true
 Check 'what runs is judged first' $turn 'runs quiet '; Check 'nobody is forgotten' (@($State.suspects.Values | Where-Object { -not $_.judged }).Count) 0; $State = $old
+# ---- a copy of Windows on an old drive is innocent, a folder that only looks like one is not
+$Copies = @{ 'D:\Windows' = $true; 'C:\Users\maya\Windows' = $false }
+foreach ($t in @('D:\Windows\System32\svchost.exe', $true), @('C:\Users\maya\Windows\System32\svchost.exe', $false), @("$Win\System32\svchost.exe", $false), @('C:\Windows \System32\svchost.exe', $false), @('C:\ProgramData\svchost.exe', $false)) { Check "copy of Windows: $($t[0])" (Test-WindowsCopy $t[0]) $t[1] }
 # ---- what may never be moved
 $folders = [Environment]::GetFolderPath('MyDocuments'); if ($folders) { Check 'Documents stays' (Test-MainFolder $folders) $true }
 foreach ($f in "$me\Downloads", $me, 'C:\', 'C:\Windows\System32') { Check "stays: $f" (Test-MainFolder $f) $true }; Check 'a folder inside Downloads may go' (Test-MainFolder "$me\Downloads\crack") $false

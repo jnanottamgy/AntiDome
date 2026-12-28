@@ -47,8 +47,7 @@ function Test-Drivers {
     $load = @(Get-Events @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-PnP'; Id = 219 } | ForEach-Object { if ($_.Message -match '\\Driver\\(\S+)') { $Matches[1].TrimEnd('.') } } | Group-Object | Where-Object { $_.Count -ge 3 } | Sort-Object Count -Descending)
     if ($load) { Add-Finding 'driver-load' 'Tidy up' 'A driver keeps failing to start' (($load | Select-Object -First 3 | ForEach-Object { "$($_.Name) ($($_.Count)x)" }) -join ', ') @('Windows notes this each time it starts') 'if everything plugged in works, this is harmless. If not, update the driver of the device that misbehaves' }
 
-    $searcher = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher(); $searcher.Online = $false
-    $new = @($searcher.Search("IsInstalled=0 and Type='Driver'").Updates)
+    $new = @(Search-Updates "IsInstalled=0 and Type='Driver'")
     if ($new) { Add-Finding 'driver-updates' 'Tidy up' "Windows Update has $($new.Count) newer $(if ($new.Count -eq 1) { 'driver' } else { 'drivers' }) ready" (($new | Select-Object -First 4 | ForEach-Object { $_.Title }) -join '; ') @('tested and signed. Worth it if the part they belong to misbehaves') 'install from Windows Update. Cannot be undone from here, but Device Manager can roll a driver back' @(@{ type = 'update-install'; ids = @($new | ForEach-Object { $_.Identity.UpdateID }) }) }
 }
 

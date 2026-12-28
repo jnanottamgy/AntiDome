@@ -27,6 +27,8 @@ DATA=${ANTIDOME_DATA:-$SKILL/data}
 OS=$(uname -s)
 [ "$OS" = Darwin ] && SYSTEM=mac || SYSTEM=linux
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH   # the real tools first, not somebody's stand-ins
+MISSING=''; for tool in awk sed grep find sort uniq cut tr head tail wc paste comm xargs stat mktemp date od; do command -v $tool >/dev/null 2>&1 || MISSING="$MISSING $tool"; done
+[ -z "$MISSING" ] || { echo "AntiDome can't check this computer, because basic tools are missing:$MISSING. Install them with the package manager first (they come with gawk, findutils, diffutils and coreutils)."; exit 3; }   # half a check that finds nothing would be a lie
 
 # ---------------------------------------------------------------- what was asked
 
