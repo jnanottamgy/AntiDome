@@ -5,38 +5,15 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
+  race:
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
+        first: [ps, cs]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: admin, PowerShell 5.1
-        shell: cmd
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File probe\probe.ps1
-      - name: standard user, PowerShell 5.1
-        shell: powershell
-        run: |
-          New-Item -ItemType Directory -Force C:\adprobe | Out-Null
-          Copy-Item probe\probe.ps1 C:\adprobe
-          icacls C:\adprobe /grant 'Users:(OI)(CI)M' | Out-Null
-          $pw = ConvertTo-SecureString ('Ad!' + [guid]::NewGuid().ToString('N').Substring(0,14)) -AsPlainText -Force
-          New-LocalUser adstd -Password $pw | Out-Null
-          Add-LocalGroupMember Users adstd -ErrorAction SilentlyContinue
-          $c = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\adstd", $pw)
-          $p = Start-Process powershell.exe -Credential $c -WorkingDirectory C:\adprobe -PassThru -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File C:\adprobe\probe.ps1 -Out C:\adprobe\std.txt'
-          if (-not $p.WaitForExit(600000)) { 'TIMED OUT'; $p.Kill() }
-          if (Test-Path C:\adprobe\std.txt) { Get-Content C:\adprobe\std.txt } else { 'no output file' }
-  mac:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-26]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash probe/probe.sh
+      - shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File probe\race.ps1 -First ${{ matrix.first }}
