@@ -16,7 +16,7 @@ $shell = (Get-Process -Id $PID).Path; $env:ANTIDOME_HOME = "$env:TEMP\adhome"; $
 $problems = New-Object Collections.ArrayList; $rank = @{ 'Danger' = 3; 'Suspicious' = 2; 'Weak spot' = 1; 'Tidy up' = 0 }
 function Fail([string]$t) { [void]$problems.Add($t); [Console]::WriteLine("  !! $t") }
 function Dome { # runs AntiDome, and never waits for ever
-    $o = "$Lab.out"; $e = "$Lab.err"; $line = "-NoProfile -ExecutionPolicy Bypass -File `"$tool`" $($args -join ' ')"
+    $o = "$Lab.out"; $e = "$Lab.err"; $line = "-NoProfile -ExecutionPolicy Bypass -File `"$tool`" $(@($args | ForEach-Object { $_ }) -join ' ')"
     $p = Start-Process $shell -ArgumentList $line -NoNewWindow -PassThru -RedirectStandardOutput $o -RedirectStandardError $e; $null = $p.Handle
     if (-not $p.WaitForExit(200000)) { $p.Kill(); Fail "HUNG: $args"; Get-Content $e -Tail 4 | ForEach-Object { [Console]::WriteLine("     last: $_") } }
     if (Test-Path $e) { $script:noise += @(Get-Content -LiteralPath $e -Encoding UTF8 | Where-Object { $_ }) }
