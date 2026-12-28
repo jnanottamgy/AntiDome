@@ -471,7 +471,7 @@ find_ai_tools() {
 # ---------------------------------------------------------------- every file on every drive
 
 # Looks at names, places and rights only. Prints: files counted, then the paths worth a second look.
-SKIP='-path /proc -o -path /sys -o -path /dev -o -path /run -o -path /System -o -path /private/var/db -o -path /private/var/folders -o -path /Volumes -o -path /snap'
+SKIP='-path /proc -o -path /sys -o -path /dev -o -path /run -o -path /System -o -path /private/var/db -o -path /private/var/folders -o -path /Volumes -o -path /snap -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/lib/containers -o -path */.local/share/containers -o -path /var/lib/flatpak -o -path /nix/store'
 # File names worth noticing: ransom notes and lists of passwords
 RANSOM_NOTE='^[!_ .-]*(how[ _-]?to[ _-]?(decrypt|recover|restore|get)|decrypt[ _-]?(instructions?|files?|info|me)|recover(y)?[ _-]?(your[ _-]?|my[ _-]?)?(files?|data|instructions?)|restore[ _-]?(your[ _-]?|my[ _-]?)?files|your[ _-]?files[ _-]?(are|have)|read[ _-]?me[ _-]?(for[ _-]?|to[ _-]?)?(decrypt|unlock|recover|restore|now)).*[.](txt|html?|rtf|bmp|png)$'
 PASSWORD_LIST='^((all|my|browser|saved|exported|google|chrome|microsoft|edge|firefox|opera|brave|safari)[ _-]?)*(passwords?|passwd|passes|cookies?|autofills?|(credit)?[ _-]?cards?|wallets?|seed[ _-]?phrases?|recovery[ _-]?(codes?|phrase)|discord[ _-]?tokens?|tokens?|logins?|user[ _-]?information|system[ _-]?info)([ _(-].*)?[.](txt|csv|log|docx?|xlsx?|rtf|odt|ods)$'
@@ -492,8 +492,10 @@ loose_programs() { # programs in places where any program can write
   done
 }
 search_risky() {
-  local f
-  while IFS= read -r f; do case $f in "$WORK"/* | */antidome*) continue ;; esac; name_signs "$f" | add_signs "$f"; [ "$(head -c 2 "$f" 2>/dev/null)" = '#!' ] && script_signs "$f" | add_signs "$f"; done < <(loose_programs /tmp /var/tmp /dev/shm /Users/Shared 2>/dev/null)
+  local f signs
+  while IFS= read -r f; do case $f in "$WORK"/* | */antidome*) continue ;; esac
+    # Just lying in a temporary folder means nothing: build tools and AI tools keep their work there
+    signs=$( { name_signs "$f" | grep -v '^place'; [ "$(head -c 2 "$f" 2>/dev/null)" = '#!' ] && script_signs "$f" | awk -F'\t' '$2 >= 60'; } ); [ -n "$signs" ] && { printf '%s\n' "$signs" | add_signs "$f"; sign "$f" place 30 'sits in a temporary or shared folder'; }; done < <(loose_programs /tmp /var/tmp /dev/shm /Users/Shared 2>/dev/null)
   while IFS= read -r f; do name_signs "$f" | add_signs "$f"; script_signs "$f" | awk -F'\t' '$2 >= 60' | add_signs "$f"; done < <(find "$ME/Downloads" "$ME/Desktop" -maxdepth 4 -type f \( -name '*.sh' -o -name '*.command' -o -name '*.tool' -o -name '*.scpt' -o -name '*.applescript' -o -name '*.desktop' -o -name '*.py' \) -size -2000k 2>/dev/null | head -400)
   # A "picture" that starts like a program is no picture.
   while IFS= read -r f; do case $(LC_ALL=C head -c 4 "$f" 2>/dev/null | LC_ALL=C od -An -tx1 | tr -d ' \n') in 7f454c46 | cffaedfe | cafebabe | 4d5a*) sign "$f" disguise 70 'pretends to be a picture or document, but it is a program'; sign "$f" signature 25 'nobody vouches for it' ;; esac; done < <(find "$ME/Downloads" "$ME/Desktop" "$ME/Documents" /tmp -maxdepth 5 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.pdf' -o -iname '*.doc*' -o -iname '*.xls*' -o -iname '*.txt' -o -iname '*.mp3' -o -iname '*.mp4' \) -size +1k 2>/dev/null | head -5000)
