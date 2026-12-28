@@ -111,8 +111,10 @@ main_file() {
   local w first='' n=0
   while IFS= read -r w; do
     n=$((n + 1)); [ $n -gt 12 ] && break
+    if [ $n = 1 ]; then case $w in */* | *=* | -*) ;; *) command -v "$w" >/dev/null 2>&1 || return ;; esac; fi   # that program is not here. What follows is what it would work on
     case $w in -* | *=* | /dev/[!s]* | /dev/s[!h]* | /proc/* | /sys/*) continue ;; '~/'*) w=$ME/${w#\~/} ;; esac   # devices are not programs. /dev/shm is a folder
     case $w in /*) ;; *) [ -z "$first" ] && w=$(command -v "$w" 2>/dev/null) || continue; case $w in /*) ;; *) continue ;; esac ;; esac
+    [ -d "$w" ] && continue   # a folder is what the program works on, never the program
     if printf '%s' "${w##*/}" | grep -Eq "$TOOLS"; then first=${first:-$w}; continue; fi
     printf '%s' "$w"; return
   done < <(words_of "$1")

@@ -43,12 +43,13 @@ file_of() { sed -nE 's/^(line-off|quarantine|launch-off|unit-off|close):((system
 
 # Anything can get a number, also what no rule complains about. Then show, fix and undo work for it.
 offer() { # A FILE, OR "command: ..." [THE LINE THAT STARTS IT]
-  local key id=$1 line='' how steps s; key=$(pack "$1")
+  local key id=$1 line='' how steps s no='' say='take it out. Can be undone'; key=$(pack "$1")
+  if [ -d "$1" ]; then no=$(precious "$1"); [ -n "$no" ] && say="nothing. AntiDome never moves this, because $no. Name the file or folder inside it"; fi
   of_the_system "$1" && [ -n "${2:-}" ] && { line=$(pack "$2"); id="command: $2"; }   # one job of a system tool, not the tool itself
   if ! cut -f1 "$STATE/findings" | grep -Fqx -- "$(pack "$id")"; then
     how=$(K=$key L=$line awk -F'\t' '$1 == ENVIRON["K"] && (ENVIRON["L"] == "" || $3 == ENVIRON["L"]) { print $2 "\t" $4 }' "$STATE/started")
-    steps=$({ [ -z "$line" ] && K=$key awk -F'\t' '$1 == ENVIRON["K"] { print "stop:" $2 }' "$STATE/programs"; printf '%s\n' "$how" | cut -f2 | grep -Ev '^-?$' | sort -u | while IFS= read -r s; do unpack "$s"; echo; done; [ -e "$id" ] && ! of_the_system "$id" && echo "quarantine:$id"; })
-    INTO=others finding "$id" 'Not judged' 'No rule of AntiDome complains about this. The user decides' "${id#command: }" "$(printf '%s\n' "$how" | cut -f1 | sort -u | head -3 | paste -sd';' - | sed 's/;/; /g')" 'take it out. Can be undone' "$steps"
+    steps=$({ [ -z "$line" ] && K=$key awk -F'\t' '$1 == ENVIRON["K"] { print "stop:" $2 }' "$STATE/programs"; printf '%s\n' "$how" | cut -f2 | grep -Ev '^-?$' | sort -u | while IFS= read -r s; do unpack "$s"; echo; done; [ -e "$id" ] && [ -z "$no" ] && ! of_the_system "$id" && echo "quarantine:$id"; })
+    INTO=others finding "$id" 'Not judged' 'No rule of AntiDome complains about this. The user decides' "${id#command: }" "$(printf '%s\n' "$how" | cut -f1 | sort -u | head -3 | paste -sd';' - | sed 's/;/; /g')" "$say" "$steps"
   fi
   number_of "$(pack "$id")"
 }

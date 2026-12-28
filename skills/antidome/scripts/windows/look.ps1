@@ -38,7 +38,13 @@ function Get-Offer([string]$Id, [string]$What, [string[]]$Why, [object[]]$Do) {
     Add-Finding $Id 'Not judged' 'No rule of AntiDome complains about this. The user decides' $What $Why 'take it out. Can be undone' @($Do | Where-Object { $_ -and $_.type -ne 'none' })
     $State.others[$Id] = $State.findings[$Id]; $State.findings.Remove($Id); $State.others[$Id].n
 }
+# Folders that hold a whole life, or a whole system. Nobody gets to move these, not even by accident
+function Test-MainFolder([string]$Path) {
+    $p = $Path.TrimEnd('\'); $own = @('Desktop', 'MyDocuments', 'MyPictures', 'MyMusic', 'MyVideos', 'Startup', 'CommonStartup' | ForEach-Object { [Environment]::GetFolderPath($_) }) + @($env:USERPROFILE, "$env:USERPROFILE\Downloads", "$env:USERPROFILE\AppData", $env:APPDATA, $env:LOCALAPPDATA, $env:TEMP, $env:PUBLIC, $env:ProgramData, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:OneDrive, $Win, "$($env:SystemDrive)\Users")
+    $p.Length -le 3 -or $own -contains $p -or $p -like "$Win\*"
+}
 function Get-FileOffer([string]$Path) {
+    if ([IO.Directory]::Exists($Path) -and (Test-MainFolder $Path)) { $n = Get-Offer $Path $Path @() @(); $State.others[$Path].how = 'nothing. AntiDome never moves a whole personal or system folder. Name the file or folder inside it'; return $n }
     if (-not $script:RunningNow) { $script:RunningNow = @(Get-Process | ForEach-Object { $_.Path } | Where-Object { $_ } | Select-Object -Unique) }   # asking Windows once is enough
     $links = @($State.starts | Where-Object { $_.key -eq $Path }); $do = @(if ($RunningNow -contains $Path) { @{ type = 'stop'; path = $Path } }) + @($links | ForEach-Object { $_.do })
     if ([IO.Directory]::Exists($Path)) { $do += @(Get-ChildItem -LiteralPath $Path -Recurse -File -Force | Select-Object -First 200 | ForEach-Object { @{ type = 'quarantine'; path = $_.FullName } }) } else { $do += @{ type = 'quarantine'; path = $Path } }
@@ -53,7 +59,7 @@ function Write-Look {
     'To see more of anything: read PATH. To take something out: fix NUMBER, or fix PATH.'
 
     Write-Part 'STARTS BY ITSELF' @(foreach ($s in ($State.starts | Sort-Object { [bool]$_.maker }, { - [long]$_.at })) {
-            $isFile = $s.key -like '?:\*' -and -not (Test-InWindows $s.key); $id = if ($isFile) { $s.key } else { "command: $($s.line)" }
+            $isFile = $s.key -like '?:\*' -and -not (Test-InWindows $s.key) -and -not [IO.Directory]::Exists($s.key); $id = if ($isFile) { $s.key } else { "command: $($s.line)" }
             $n = if ($isFile) { Get-FileOffer $s.key } else { Get-Offer $id $s.line @($s.say) @($s.do) }
             "[$n] $($s.say)$(if ($isFile) { ", $(if ($s.maker) { "made by $($s.maker)" } else { 'not signed' }), from $(Get-Date1 $s.key)" }):$One$($s.line)" }) 40 230
     $plain = @($State.programsNow | Where-Object { -not $_.maker -or $_.talk -or (Test-Open $_.path) }); $rest = @($State.programsNow | Where-Object { $plain -notcontains $_ } | ForEach-Object { "$(Leaf $_.path) ($($_.maker))" } | Select-Object -Unique)

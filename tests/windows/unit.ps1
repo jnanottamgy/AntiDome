@@ -42,6 +42,9 @@ if ($env:OS -eq 'Windows_NT') {   # Every command must come from a helper module
     Set-Content $check "`$PSModuleAutoLoadingPreference = 'None'", "function Use $(@(Get-Command Use)[0].ScriptBlock.Ast.Body.Extent.Text -replace '^\{', '{ param([string[]]$Modules)')", "Use $uses", "'$($names -join ',')' -split ',' | Where-Object { '$($own -join ',')' -split ',' -notcontains `$_ -and -not (Get-Command `$_ -ErrorAction SilentlyContinue) }"
     Check 'every command comes from a module loaded by its full path' ((& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $check) -join ',') $(if ($PSVersionTable.PSVersion.Major -ge 6) { 'Checkpoint-Computer' } else { '' })
 }
+# ---- what may never be moved
+$folders = [Environment]::GetFolderPath('MyDocuments'); if ($folders) { Check 'Documents stays' (Test-MainFolder $folders) $true }
+foreach ($f in "$me\Downloads", $me, 'C:\', 'C:\Windows\System32') { Check "stays: $f" (Test-MainFolder $f) $true }; Check 'a folder inside Downloads may go' (Test-MainFolder "$me\Downloads\crack") $false
 # ---- what "look" leaves out
 $theirs = @{ status = 'Valid'; signer = 'Microsoft Windows'; windows = $true }
 foreach ($e in @(

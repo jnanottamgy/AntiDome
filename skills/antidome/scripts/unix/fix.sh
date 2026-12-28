@@ -63,7 +63,8 @@ precious() {
     /System/* | /boot/* | */security/* | /etc/pam.d/*) echo 'it is part of the system' ;;
     /bin/* | /sbin/* | /lib/* | /lib64/* | /usr/bin/* | /usr/sbin/* | /usr/lib/* | /usr/libexec/*) [ -n "$(printf '%s\n' "$1" | unowned)" ] || echo 'it is part of the system' ;;   # a stranger among them may go
     "$SKILL" | "$SKILL"/*) echo 'it is part of AntiDome' ;;
-    "$ME"/Library | "$ME"/Documents | "$ME"/Desktop | "$ME"/Downloads | "$ME"/Pictures | "$ME"/.config | "$ME"/.ssh) echo 'it is a whole personal folder' ;;
+    "$ME" | "$ME"/Library | "$ME"/Library/* | "$ME"/Documents | "$ME"/Desktop | "$ME"/Downloads | "$ME"/Pictures | "$ME"/Music | "$ME"/Videos | "$ME"/Movies | "$ME"/Applications | "$ME"/.config | "$ME"/.config/autostart | "$ME"/.config/systemd | "$ME"/.local | "$ME"/.local/share | "$ME"/.local/bin | "$ME"/.cache | "$ME"/.ssh | "$ME"/bin)
+      if [ -d "$1" ] && case $1 in "$ME"/Library/*/*/*) false ;; esac; then echo 'it is a whole personal folder'; else case $(vouch "$1") in apple) echo 'Apple signed it as part of macOS' ;; esac; fi ;;
     /*/*) case $(vouch "$1") in package*) echo 'it belongs to an installed package. Remove the package instead' ;; apple) echo 'Apple signed it as part of macOS' ;; esac ;;
     *) echo 'it is a main folder of this computer' ;;
   esac
