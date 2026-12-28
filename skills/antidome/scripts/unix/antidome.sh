@@ -27,7 +27,6 @@ DATA=${ANTIDOME_DATA:-$SKILL/data}
 OS=$(uname -s)
 [ "$OS" = Darwin ] && SYSTEM=mac || SYSTEM=linux
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH   # the real tools first, not somebody's stand-ins
-PRIVATE=(-name '*.photoslibrary' -o -name AddressBook -o -name Calendars -o -name Reminders)   # photos and contacts hold no programs, and a Mac would ask the user strange questions
 
 # ---------------------------------------------------------------- what was asked
 
@@ -66,6 +65,9 @@ if [ -n "$PERSON" ]; then
   if [ $SYSTEM = mac ]; then ME=$(dscl . -read "/Users/$PERSON" NFSHomeDirectory 2>/dev/null | sed 's/^[^/]*//'); else ME=$(getent passwd "$PERSON" | cut -d: -f6); fi
   [ -d "$ME" ] || { ME=$HOME PERSON='' WHO=$(id -un); }
 fi
+
+# A Mac asks the user strange questions when a program opens these: "wants to access your contacts". They hold no programs. Exact places only, or they would be good hiding places
+PRIVATE=(-path /dev); [ $SYSTEM = mac ] && PRIVATE=(-path "$ME/Pictures/*.photoslibrary" -o -path "$ME/Library/Application Support/AddressBook" -o -path "$ME/Library/Calendars" -o -path "$ME/Library/Reminders")
 
 # Runs something that may take long, and gives up after so many seconds: at_most SECONDS COMMAND...
 at_most() { local n=0 most=$(($1 * 5 + 8)); shift; "$@" & local job=$!; while kill -0 $job 2>/dev/null; do n=$((n + 1)); [ $n -lt $most ] || { kill $job 2>/dev/null; wait $job 2>/dev/null; return 1; }; if [ $n -gt 10 ]; then sleep 0.2; else sleep 0.04; fi; done; wait $job 2>/dev/null; return 0; }
