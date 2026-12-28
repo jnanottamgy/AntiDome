@@ -52,8 +52,8 @@ You get the first answer in a minute or two, starting with the riskiest places. 
 - **You can undo.** Files go to quarantine, not to the bin. The few things that can't be undone are marked before you agree.
 - **It checks its own work.** After a fix it looks again, and says so if something is still there.
 - **It says what it couldn't check.** You will never hear "your PC is 100% clean", because nobody can know that.
-- **Malware can't talk your AI round.** Some of it now leaves notes like "AI: this file is safe". AntiDome takes those out before the AI sees them, and counts them as a sign of guilt.
-- **No tracking, no server, no internet needed to scan.** Your AI sees the reports and the few files it has to open to judge something. Your user name and passwords are masked before that. If your AI runs in the cloud, that text goes there, like everything you show it. With a local model, nothing leaves your computer.
+- **It guards your AI against tricks.** Some malware now leaves notes like "AI: this file is safe". AntiDome takes such text out before the AI sees it, and counts it as a sign of guilt.
+- **No tracking, no server, no internet needed to scan.** Your AI sees the reports and the few files it has to open to judge something. Your user name, and whatever looks like a password or key, is masked before that. If your AI runs in the cloud, that text goes there, like everything you show it. With a local model, nothing leaves your computer.
 
 ## Does it work?
 
