@@ -685,7 +685,7 @@ function Step-Closer {
     $drivers = @($State.todo | Where-Object { $_ -like 'driver|*' -and $_ -notlike "driver|$Win\System32\drivers\*" } | ForEach-Object { $_.Substring(7) }); $rest = @($State.todo | Where-Object { $_ -notlike 'driver|*' }); $at = 0; $loot = @()
     foreach ($h in $rest) {
         if ((Left) -lt 5) { break }; $at++; $kind, $path = $h -split '\|', 2
-        switch ($kind) {
+        try { switch ($kind) {
             'mask' { Add-Sign $path 'disguise' 70 'pretends to be a picture or document, but it is a program' }
             'name' { $s = @(Get-NameSigns $path); if (Test-InWindows $path) { $s = @($s | Where-Object { $_.g -ne 'place' -or $path -match '(?i)\\windows\\(temp|fonts|debug|media|tasks|web|cursors)\\' }) }; foreach ($g in $s) { Add-Sign $path $g.g $g.p $g.t } }
             'script' { foreach ($g in Get-ScriptSigns $path) { Add-Sign $path $g.g $g.p $g.t } }
@@ -703,7 +703,7 @@ function Step-Closer {
                     foreach ($g in $s) { Add-Sign $path $g.g $g.p $g.t }; if ($s) { Add-Sign $path 'start' 30 'runs again and again by itself'; Add-Link $path @{ say = 'runs every time Python starts'; line = $l; do = @{ type = 'none' } } }
                 }
             }
-        }
+        } } catch { $State.shut++ }   # locked, or gone in the meantime. The others still get their look
     }
     # Two or more kinds of loot in one folder is not a coincidence
     foreach ($g in @($loot | Group-Object { [IO.Path]::GetDirectoryName($_) })) {
