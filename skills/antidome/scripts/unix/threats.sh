@@ -16,10 +16,11 @@ plain() { lower | LC_ALL=C tr -d '"`^'"'"; }   # quotes in the middle of words a
 
 # Prints "group TAB points TAB reason" for every sign in one or more command lines (one per line on stdin).
 command_signs() {
-  local text g p s rx why; text=$(plain)
+  local text far g p s rx why; text=$(plain)
   printf '%s\n' "$text" | LC_ALL=C grep -Eq -- "$ANY_RULE" || { ai_talk "$text" && printf 'ai\t60\tcontains text that tries to give orders to AI scanners\n'; return; }
+  far=$(printf '%s\n' "$text" | grep -Ev 'https?://(localhost|127\.|169\.254\.|10\.|192\.168\.)')   # sending something to your own network is no sign of anything
   while IFS=$T read -r g p s rx why; do
-    if printf '%s\n' "$text" | LC_ALL=C grep -Eq -- "$rx"; then printf '%s\t%s\t%s\n' "$g" "$p" "$why"; fi
+    if case $g in upload) printf '%s\n' "$far" ;; *) printf '%s\n' "$text" ;; esac | LC_ALL=C grep -Eq -- "$rx"; then printf '%s\t%s\t%s\n' "$g" "$p" "$why"; fi
   done <"$WORK/rules"
   ai_talk "$text" && printf 'ai\t60\tcontains text that tries to give orders to AI scanners\n'
 }
@@ -149,7 +150,7 @@ startup_mac() {
   [ -n "$ADMIN" ] || gap 'Login items kept by macOS itself' 'needs admin rights'
 }
 startup_linux() {
-  local f l n line how
+  local f l n line how what
   # Services: everything people or programs added, plus anything among the system's own that no package brought
   while IFS= read -r f; do
     case $f in "$ME"/*) n="unit-off:user $f" ;; *) n="unit-off:system $f" ;; esac
@@ -168,7 +169,12 @@ startup_linux() {
     [ -r "$f" ] && while IFS= read -r l; do line=$(printf '%s' "$l" | sed -E 's/.*(RUN(\{program\})?\+?=|Invoke[^"]*)[^"]*"([^"]*)".*/\3/'); start "the system runs it by itself (${f##*/})" "$line" "line-off:$f|$l"; done < <(lines_of "$f" | grep -E 'RUN(\{program\})?\+?="|(Pre|Post)-Invoke[^"]*"')
   done
   # Programs that sit among the system's own, but that no package brought
-  while IFS= read -r f; do sign "$f" place 40 'sits among the programs of the system, but no package brought it'; name_signs "$f" | add_signs "$f"; script_signs_of "$f"; done < <(find /usr/bin /usr/sbin /usr/lib/systemd /usr/libexec -maxdepth 1 -type f -perm -0100 ! -name policy-rc.d 2>/dev/null | unowned | head -40)
+  what='' n=0
+  while IFS= read -r f; do
+    line=$( { name_signs "$f"; case $(vouch "$f") in (script) script_signs "$f" ;; esac; } ); claims_system "$f" && line="$line"$'\n'"claims${T}50${T}$CLAIMS"
+    if [ -n "$(printf '%s\n' "$line" | grep .)" ]; then sign "$f" place 40 'sits among the programs of the system, but no package brought it'; printf '%s\n' "$line" | add_signs "$f"; else n=$((n + 1)); what="${what:+$what, }$f"; fi
+  done < <(find /usr/bin /usr/sbin /usr/lib/systemd /usr/libexec -maxdepth 1 -type f -perm -0100 ! -name policy-rc.d 2>/dev/null | unowned | head -40)
+  [ $n -gt 0 ] && finding strangers 'Tidy up' "$n program$(plural $n) among the system's own that no package brought" "$what" 'usually downloaded by hand. An attacker with full control could also hide one there, and nobody updates them' 'ask the user if they know them' ''
   while IFS= read -r f; do sign "$f" core 60 'can be loaded into the core of Linux, but no package brought it'; n=${f##*/}; grep -rqsw -- "${n%%.ko*}" /etc/modules /etc/modules-load.d && link "$f" 'is loaded when the computer starts' "${n%%.ko*}" ''; done < <(find /lib/modules -name '*.ko*' -type f ! -path '*/updates/*' ! -path '*/dkms/*' 2>/dev/null | unowned | grep -Ev '/(nvidia|vbox|zfs|spl|wl|v4l2loopback|vmmon|vmnet|r8168|rtl)' | head -10)
   while IFS= read -r l; do sign "$l" trick 50 'is searched for shared program parts before the real ones'; link "$l" 'listed in /etc/ld.so.conf.d' "$l" ''; done < <(grep -rhsE '^/(tmp|var/tmp|dev/shm|home)/' /etc/ld.so.conf /etc/ld.so.conf.d)
   for f in /var/spool/cron/atjobs/* /var/spool/at/*; do [ -f "$f" ] && [ -r "$f" ] && script_signs "$f" | add_signs "$f" && link "$f" 'a one-time job starts it (at)' "$f" "quarantine:$f"; done
@@ -441,9 +447,15 @@ find_ai_tools() {
 
 # Looks at names, places and rights only. Prints: files counted, then the paths worth a second look.
 SKIP='-path /proc -o -path /sys -o -path /dev -o -path /run -o -path /System -o -path /private/var/db -o -path /private/var/folders -o -path /Volumes -o -path /snap'
+# File names worth noticing: ransom notes and lists of passwords
+RANSOM_NOTE='^[!_ .-]*(how[ _-]?to[ _-]?(decrypt|recover|restore|get)|decrypt[ _-]?(instructions?|files?|info|me)|recover(y)?[ _-]?(your[ _-]?|my[ _-]?)?(files?|data|instructions?)|restore[ _-]?(your[ _-]?|my[ _-]?)?files|your[ _-]?files[ _-]?(are|have)|read[ _-]?me[ _-]?(for[ _-]?|to[ _-]?)?(decrypt|unlock|recover|restore|now)).*[.](txt|html?|rtf|bmp|png)$'
+PASSWORD_LIST='^(all[ _-]?|my[ _-]?|browser[ _-]?)?(passwords?|passwd|passes|cookies?|autofills?|(credit)?[ _-]?cards?|wallets?|seed[ _-]?phrases?|recovery[ _-]?(codes?|phrase)|discord[ _-]?tokens?|tokens?|logins?|user[ _-]?information|system[ _-]?info)([ _(-].*)?[.](txt|csv|log|docx?|xlsx?|rtf|odt|ods)$'
 look_in() { # FOLDER
-  find "$1" \( $SKIP -o -path "$STATE" -o -path "$SKILL" \) -prune -o -type f \( -perm -4000 -exec printf 'RIGHTS%s\0' {} \; -o -print0 \) 2>/dev/null | LC_ALL=C tr '\n\000' '\001\n' | LC_ALL=C RX="$DISGUISE" awk '
-    BEGIN { rx = ENVIRON["RX"] } { n++ } /^RIGHTS\// { print "rights\t" substr($0, 7); next } /\/node_modules\/(@[^\/]+\/)?[^\/]+\/package\.json$/ { print "npm\t" $0; next } { f = $0; sub(/.*\//, "", f); l = tolower(f) }
+  find "$1" \( $SKIP -o -path "$STATE" -o -path "$SKILL" \) -prune -o -type f \( -perm -4000 -exec printf 'RIGHTS%s\0' {} \; -o -print0 \) 2>/dev/null | LC_ALL=C tr '\n\000' '\001\n' | LC_ALL=C RX="$DISGUISE" RN="$RANSOM_NOTE" PL="$PASSWORD_LIST" awk '
+    BEGIN { rx = ENVIRON["RX"] } { n++ } /^RIGHTS\// { print "rights\t" substr($0, 7); next } /\/node_modules\/(@[^\/]+\/)?[^\/]+\/package\.json$/ { print "npm\t" $0; next }
+    /\/\.(vscode[a-z-]*|cursor|windsurf)\/extensions\/[^\/]+\/package\.json$/ { print "editor\t" $0; next } { f = $0; sub(/.*\//, "", f); l = tolower(f) }
+    l ~ /^\.?(cursor|windsurf|cline)rules$|\.mdc$|^(claude|agents|gemini|copilot-instructions)\.md$/ { print "rules\t" $0; next }
+    l ~ ENVIRON["RN"] || l ~ ENVIRON["PL"] { print "note\t" $0; next }
     l ~ rx || f ~ /\342\200[\213-\217\252-\256]|\342\201[\246-\251]|      *\.[a-z]+$/ || l ~ /ignore.*(previous|instruction)|you.are.an?.ai/ { print "look\t" $0 }
     END { print "count\t" n + 0 }'
 }
@@ -475,6 +487,30 @@ npm_packages() {
     grep -Fq -- "$(pack "$d")$T" "$STATE/signs" && link "$d" "ran when this developer package was installed ($name)" "$line" ''
   done
 }
+# Things with a telling name: instructions for AI tools, code editor add-ons, ransom notes, lists of passwords
+notable_files() {
+  local kind f d m signs
+  while IFS=$T read -r kind f; do
+    f=$(printf '%s' "$f" | tr '\001' '\n'); [ "$(left)" -gt 4 ] || break
+    case $kind in
+      rules) # every AI tool in a project reads these. Some carry orders in letters that people cannot see
+        signs=$(LC_ALL=C grep -Eiv "$KNOWN_INSTALLERS" "$f" 2>/dev/null | head -c 400000 | cut -c1-4000 | command_signs | awk -F'\t' '$2 >= 60 && $1 != "ai"')
+        { LC_ALL=C grep -q $'\342\200[\252-\256]\|\342\201[\246-\251]\|\363\240[\200-\201]' "$f" || [ "$(LC_ALL=C grep -o $'\342\200[\213-\215]\|\342\201\240' "$f" | wc -l)" -ge 12 ]; } 2>/dev/null && signs="$signs"$'\n'"disguise${T}80${T}contains invisible writing that only an AI would read"
+        signs=$(printf '%s\n' "$signs" | grep .); [ -n "$signs" ] && finding "rules:$f" "$( { printf '%s\n' "$signs" | cut -f1,2; printf 'skill\t15\n'; } | rate)" 'Instructions for AI tools that carry hidden or dangerous orders' "$f" "$(printf '%s\n' "$signs" | cut -f3 | sort -u | paste -sd'~' - | sed 's/~/; /g')" 'quarantine it, or put back an older version of the project. Can be undone' "quarantine:$f" ;;
+      editor) # add-ons of code editors run with all the rights of the user
+        d=${f%/package.json}; m=$(tr -d '\n' <"$f" 2>/dev/null | sed -n 's/.*"main"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'); for m in "$d/$m" "$d/$m.js"; do [ -f "$m" ] && [ -n "$(find "$m" -size -3000k 2>/dev/null)" ] || continue
+          signs=$(script_signs "$m" | awk -F'\t' '$2 >= 70 && $1 != "ai"'); [ -n "$signs" ] && finding "editor:$d" "$( { printf '%s\n' "$signs" | cut -f1,2; printf 'addon\t15\n'; } | rate)" 'A code editor add-on that behaves like malware' "$d" "$(printf '%s\n' "$signs" | cut -f3 | sort -u | paste -sd'~' - | sed 's/~/; /g')" 'uninstall it in the editor, then change passwords and keys used on this computer from another device' "quarantine:$m"; done ;;
+    esac
+  done < <(awk -F'\t' '$1 == "rules" || $1 == "editor"' "$WORK/look" | grep -Ev '/node_modules/|/site-packages/')
+  # Two or more kinds of loot in one odd folder is not a coincidence
+  while IFS=$T read -r d m; do d=$(printf '%s' "$d" | tr '\001' '\n'); finding "loot:$d" Danger 'Stolen passwords were collected here' "$d" "the folder holds $(clean "$m" 90); password thieves gather everything in one place before they send it away" 'assume it was sent. Change every password from another device and sign out everywhere, then quarantine this folder. Can be undone' "quarantine:$d"
+  done < <(awk -F'\t' '$1 == "note" && $2 ~ /^(\/private)?\/(tmp|var\/tmp|dev\/shm)\/|\/\.cache\/|\/\.local\/share\/|\/Library\// { d = $2; sub(/\/[^\/]*$/, "", d); f = substr($2, length(d) + 2); k = tolower(f); sub(/^(all|my|browser)[ _-]?/, "", k); sub(/[ _(.-].*$/, "", k); sub(/s$/, "", k); if (!((d, k) in s)) { s[d, k] = 1; n[d]++ } if (k ~ /^(password|passe|cookie|autofill|card|wallet|seed|discord|login)/) hot[d] = 1; if (length(l[d]) < 80) l[d] = l[d] (l[d] ? ", " : "") f } END { for (d in n) if (n[d] >= 2 && hot[d]) print d "\t" l[d] }' "$WORK/look")
+  while IFS=$T read -r _ f; do
+    f=$(printf '%s' "$f" | tr '\001' '\n'); case $f in "$ME"/Documents/* | "$ME"/Desktop/* | "$ME"/Downloads/* | "$ME"/Pictures/*) ;; *) d=${f%/*}; [ "$d" = "$ME" ] || continue ;; esac
+    if printf '%s' "${f##*/}" | lower | LC_ALL=C grep -Eq "$RANSOM_NOTE"; then finding "ransom:$f" Suspicious 'A note that looks like a ransom demand' "$f" 'such notes appear when malware has locked files for money' 'ask the user if their own files still open. If not, read references/infected.md before anything else' ''
+    elif printf '%s' "${f##*/}" | lower | grep -Eq 'passw|login|recovery|seed|wallet'; then echo "$f" >>"$STATE/lists"; finding password-file 'Weak spot' 'Passwords seem to be kept in an ordinary file' "$(sort -u "$STATE/lists" | joined 4)" 'it is the first thing malware looks for' 'move them into a password manager, then delete the file. Do not open it here' ''; fi
+  done < <(awk -F'\t' '$1 == "note"' "$WORK/look")
+}
 search_drives() {
   local d out n
   if [ -z "$(get drives)" ]; then
@@ -488,7 +524,7 @@ search_drives() {
       { while IFS= read -r -d '' n; do pack "$n"; echo; done < <(find "$d" -maxdepth 1 -mindepth 1 -type d -print0 2>/dev/null); tail -n +2 "$STATE/queue"; } >"$WORK/q"; cat "$WORK/q" >"$STATE/queue"; return 75; }; sleep 0.2; done
     wait $job 2>/dev/null
     [ $SYSTEM = linux ] && while IFS= read -r out; do sign "$out" rights 60 'gives full control of this computer to whoever starts it'; name_signs "$out" | add_signs "$out"; done < <(awk -F'\t' '$1 == "rights" { print $2 }' "$WORK/look" | unowned)
-    npm_packages
+    npm_packages; notable_files
     while IFS=$T read -r n out; do case $n in count) put files $(($(get files) + out)) ;; look) out=$(printf '%s' "$out" | tr '\001' '\n'); case $out in /usr/share/* | /usr/lib/* | /usr/src/* | */node_modules/* | */site-packages/* | */.git/*) continue ;; esac; name_signs "$out" | add_signs "$out"; [ $SYSTEM = linux ] && [ -x "$out" ] && sign "$out" signature 25 'nobody vouches for it' ;; esac; done <"$WORK/look"
     tail -n +2 "$STATE/queue" >"$WORK/q"; cat "$WORK/q" >"$STATE/queue"
   done

@@ -38,6 +38,10 @@ function Test-Protection {
     $other = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName FirewallProduct | Where-Object { $_.productState -band 0x1000 })
     if ($off -and -not $other) { Add-Finding 'firewall' 'Weak spot' 'The firewall is off' ($off -join ', ') @('other devices on the network can reach into this PC') 'turn it back on. Can be undone' @(@{ type = 'firewall-on'; profiles = $off }) @{ first = 1 } } else { Add-Good 'firewall on' }
 
+    # Programs in throw-away folders that the firewall lets in
+    $let = @(foreach ($v in Get-Values "$fw\FirewallRules") { if ($v.Data -match 'Action=Allow\|Active=TRUE\|Dir=In\|' -and $v.Data -match '\|App=([^|]+)\|') { $a = [Environment]::ExpandEnvironmentVariables($Matches[1]); if ($a -match '(?i)\\(temp|downloads)\\|\\users\\public\\|^[a-z]:\\programdata\\[^\\]+\.exe$' -and [IO.File]::Exists($a)) { $a } } }) | Select-Object -Unique
+    if ($let) { Add-Finding 'firewall-holes' 'Suspicious' 'The firewall lets others reach a program in an odd place' (($let | Select-Object -First 4) -join ', ') @('programs that belong here do not live in temporary or shared folders') 'ask the user if they know it. If not, quarantine it and remove its rule in Windows Security, Firewall, Allow an app' }
+
     # Safety settings, all in one item
     $weak = @(); $do = @(); $hand = @(); $pol = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'; $exp = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer'
     if ((Get-Reg $pol 'EnableLUA') -eq 0) { $weak += 'Windows does not ask before a program gets admin rights'; $do += @{ type = 'reg-set'; key = $pol; name = 'EnableLUA'; value = 1 } }
@@ -48,6 +52,7 @@ function Test-Protection {
     if ((Get-Reg 'HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest' 'UseLogonCredential') -eq 1) { $weak += 'Windows keeps your password readable in memory (WDigest), where thieves look first'; $do += @{ type = 'reg-set'; key = 'HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest'; name = 'UseLogonCredential'; value = 0 } }
     if ((Get-Reg 'HKLM\SYSTEM\CurrentControlSet\Control\Lsa' 'LimitBlankPasswordUse') -eq 0) { $weak += 'accounts without a password can be used from other computers'; $do += @{ type = 'reg-set'; key = 'HKLM\SYSTEM\CurrentControlSet\Control\Lsa'; name = 'LimitBlankPasswordUse'; value = 1 } }
     $msi = 'SOFTWARE\Policies\Microsoft\Windows\Installer'; if ((Get-Reg "HKLM\$msi" 'AlwaysInstallElevated') -eq 1 -and (Get-Reg "HKCU\$msi" 'AlwaysInstallElevated') -eq 1) { $weak += 'any installer gets full rights without asking'; $do += @{ type = 'reg-remove'; key = "HKLM\$msi"; name = 'AlwaysInstallElevated' } }
+    if ([int](Get-Reg 'HKLM\SYSTEM\CurrentControlSet\Services\EventLog' 'Start') -eq 4) { $weak += 'Windows keeps no log, which hides what happened'; $do += @{ type = 'service-on'; name = 'EventLog'; start = 2 } }
     if ($defender -and -not $mp.IsTamperProtected -and -not $State.machine.server) { $weak += 'tamper protection is off, so malware can switch the antivirus off'; $hand += 'tamper protection: Windows Security, Virus and threat protection, Manage settings' }
     if ($weak) { Add-Finding 'safety-settings' 'Weak spot' "$($weak.Count) Windows safety $(if ($weak.Count -eq 1) { 'setting is' } else { 'settings are' }) off or weakened" '' $weak ((@($(if ($do) { 'turn them back on. Can be undone. Needs a restart' })) + @($hand | ForEach-Object { "by hand: $_" }) | Where-Object { $_ }) -join '. ') $do }
 
@@ -166,6 +171,16 @@ function Test-Internet {
         $k = "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$id"
         $odd = @(([string](Get-Reg $k 'NameServer')) -split '[ ,]' | Where-Object { $_ -and (Test-Outside $_) -and $_ -notmatch $KnownDns })
         if ($odd -and -not $State.machine.work) { Add-Finding "dns:$id" 'Suspicious' 'This PC asks an unknown server where websites are' ($odd -join ', ') @('the address was set by hand and is not a well-known one', 'whoever runs it can send you to fake websites') 'go back to automatic. Can be undone' @(@{ type = 'reg-set'; key = $k; name = 'NameServer'; value = '' }) }
+    }
+    # Rules that send only certain websites, such as one bank, to a different server
+    if (-not $State.machine.work) {
+        foreach ($k in 'HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig', 'HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig') {
+            foreach ($n in Get-SubKeys $k) {
+                $to = [string](Get-Reg "$k\$n" 'GenericDNSServers'); $odd = @($to -split '[;, ]' | Where-Object { $_ -and (Test-Outside $_) -and $_ -notmatch $KnownDns }); if (-not $odd) { continue }
+                Add-Finding "dns-rule:$n" 'Suspicious' 'A hidden rule sends some websites to an unknown server' "$(@(Get-Reg "$k\$n" 'Name') -join ', ') -> $($odd -join ', ')" @('whoever runs that server can send you to a fake copy of these websites', 'meant for companies, and odd on a home PC') 'remove the rule. Can be undone' @(@{ type = 'key-remove'; key = "$k\$n" })
+            }
+        }
+        foreach ($v in Get-Values 'HKLM\SYSTEM\CurrentControlSet\Services\PortProxy\v4tov4\tcp') { if (Test-Outside ([string]$v.Data -split '/')[0]) { Add-Finding "relay:$($v.Name)" 'Suspicious' 'This PC passes connections on to another computer' "port $(($v.Name -split '/')[-1]) -> $(([string]$v.Data).Replace('/', ':'))" @('attackers use this to hide behind someone else''s PC') 'remove it, unless the user set it up. Can be undone' @(@{ type = 'reg-remove'; key = 'HKLM\SYSTEM\CurrentControlSet\Services\PortProxy\v4tov4\tcp'; name = $v.Name }) } }
     }
     $i = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings'; $pac = Get-Reg $i 'AutoConfigURL'
     if ([int](Get-Reg $i 'ProxyEnable') -eq 1 -and -not $State.machine.work) {

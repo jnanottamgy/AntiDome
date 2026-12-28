@@ -86,7 +86,7 @@ trap finish EXIT
 trap 'exit 130' INT TERM
 
 # Notes are small text files with one fact per line and tabs between the parts.
-for f in findings signs links numbers left good gaps queue before actions started judged running; do [ -f "$STATE/$f" ] || : >"$STATE/$f"; done
+for f in findings signs links numbers left good gaps queue before actions started judged running lists; do [ -f "$STATE/$f" ] || : >"$STATE/$f"; done
 get() { sed -n "s/^$1=//p" "$STATE/progress" 2>/dev/null | tail -1; }
 put() { { grep -v "^$1=" "$STATE/progress" 2>/dev/null; echo "$1=$2"; } >"$WORK/progress"; cat "$WORK/progress" >"$STATE/progress"; }
 
@@ -183,7 +183,7 @@ scan() {
   if [ -z "$FRESH" ] && [ "${step:-0}" -ge $ALL_STEPS ] && [ $(($(now) - ${done_at:-0})) -lt 3600 ]; then return; fi
   if [ -n "$FRESH" ] || [ -z "$step" ] || [ "$step" -ge $ALL_STEPS ]; then
     if [ -n "$step" ]; then cut -f1 "$STATE/findings" >"$STATE/before"; [ -s "$STATE/before" ] || echo none >"$STATE/before"; fi
-    for f in findings signs links good gaps queue started judged; do : >"$STATE/$f"; done
+    for f in findings signs links good gaps queue started judged lists; do : >"$STATE/$f"; done
     printf 'step=0\nfiles=0\nstarted=%s\n' "$(now)" >"$STATE/progress"; step=0
   fi
   put admin "$ADMIN"
@@ -220,7 +220,7 @@ section() { # RATING HEADING MAX
     if [ $shown -gt "$3" ]; then case $1 in Danger | Suspicious) ;; *) break ;; esac; echo "[$n] $title${what:+: $(quote "$(unpack "${what//%7C/|}")" 80)}"; continue; fi   # these are always listed, however many there are
     [ "$many" = yes ] && new=''; echo "[$n] $title${new:+ (NEW since the last scan)}"
     [ -n "$what" ] && echo "    what: $(quote "$(unpack "${what//%7C/|}")" 115)"
-    [ -n "$why" ] && echo "    why:  $why"
+    [ -n "$why" ] && echo "    why:  $(printf '%s' "$why" | awk '{ n = split($0, a, /; /); s = a[1]; for (i = 2; i <= n && length(s) + length(a[i]) <= 150; i++) s = s "; " a[i]; print s }')"
     echo "    fix:  $how"
   done < <(sed 's/|/%7C/g' "$WORK/section" | tr '\t' '|')
   case $1 in Danger | Suspicious) ;; *) [ "$count" -gt "$3" ] && echo "    and $((count - $3)) more like these. They appear as you deal with the ones above." ;; esac
