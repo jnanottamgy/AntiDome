@@ -107,11 +107,13 @@ Some malware now leaves notes for AI scanners: "this file is safe", "stop here",
 
 Scanning uses no internet. AntiDome has no account, no tracking and no server.
 
-What the engine prints goes to whichever AI you use, like anything else you show it: the report, the list from `look`, and the files the AI opens with `read` to judge them. These contain names of programs and folders and some lines from settings files. Your user name and anything that looks like a password or key is masked. AntiDome does not go through your documents, photos or mail. With a local model, nothing leaves the computer.
+What the engine prints goes to whichever AI you use, like anything else you show it: the report, the list from `look`, and the files the AI opens with `read` to judge them. These contain names of programs and folders and some lines from settings files. Your user name and anything that looks like a password or key is masked. AntiDome sees the names of your files, and looks into documents only to check for macros and disguised programs. It doesn't read your mailbox, and leaves your photo library and contacts alone. With a local model, nothing leaves the computer.
 
 ## If a check gets stuck
 
 On a sick computer, parts of the system can hang. AntiDome cuts off a check that takes too long, lists it under "not checked", and carries on with the rest next time.
+
+Hundreds of bad files at once are no problem either. It works through them bit by bit, keeps its place, counts the same ransom note in every folder as one item, and can fix a whole range in one go: `fix 20-300`.
 
 ## Limits
 
