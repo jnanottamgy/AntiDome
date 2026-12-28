@@ -129,8 +129,12 @@ $Doors = @{ 21 = 'file transfer (FTP)'; 22 = 'SSH, a remote command line'; 23 = 
 function Test-WaysIn {
     Use NetTCPIP, SmbShare, Microsoft.PowerShell.LocalAccounts
     $ts = 'HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server'
-    $tries = ([ADSI]"WinNT://$env:COMPUTERNAME,computer").MaxBadPasswordsAllowed.Value   # how many wrong passwords Windows allows. 0 means any number
-    if ([int](Get-Reg $ts 'fDenyTSConnections') -eq 0 -and $null -ne (Get-Reg $ts 'fDenyTSConnections') -and $State.machine.edition -notmatch '^Core') { Add-Finding 'remote-desktop' 'Weak spot' 'Remote Desktop is on' '' @('someone who learns your password can use this PC from anywhere it can be reached', $(if ((Get-Reg "$ts\WinStations\RDP-Tcp" 'UserAuthentication') -eq 0) { 'and it does not check who they are before showing the login screen' }), $(if ($null -ne $tries -and [int]$tries -eq 0) { 'and nothing stops them from trying passwords for ever' })) 'turn it off if nobody uses it. Can be undone' @(@{ type = 'reg-set'; key = $ts; name = 'fDenyTSConnections'; value = 1 }) }
+    $tries = $null   # how many wrong passwords Windows allows. 0 means any number
+    if ($IsAdmin -and (Get-Reg $ts 'fDenyTSConnections') -eq 0) {
+        $copy = Join-Path $StateDir 'policy.txt'; & "$Win\System32\secedit.exe" /export /cfg $copy /areas SECURITYPOLICY /log "$copy.log" /quiet 2>&1 | Out-Null
+        if ([IO.File]::Exists($copy) -and [IO.File]::ReadAllText($copy) -match 'LockoutBadCount\s*=\s*(\d+)') { $tries = [int]$Matches[1] }; [IO.File]::Delete($copy); [IO.File]::Delete("$copy.log")
+    }
+    if ([int](Get-Reg $ts 'fDenyTSConnections') -eq 0 -and $null -ne (Get-Reg $ts 'fDenyTSConnections') -and $State.machine.edition -notmatch '^Core') { Add-Finding 'remote-desktop' 'Weak spot' 'Remote Desktop is on' '' @('someone who learns your password can use this PC from anywhere it can be reached', $(if ((Get-Reg "$ts\WinStations\RDP-Tcp" 'UserAuthentication') -eq 0) { 'and it does not check who they are before showing the login screen' }), $(if ($tries -is [int] -and $tries -eq 0) { 'and nothing stops them from trying passwords for ever' })) 'turn it off if nobody uses it. Can be undone' @(@{ type = 'reg-set'; key = $ts; name = 'fDenyTSConnections'; value = 1 }) }
     $smb = 'HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters'
     if ((Get-Reg $smb 'SMB1') -eq 1) { Add-Finding 'smb1' 'Weak spot' 'A dangerously old kind of file sharing is on (SMB 1)' '' @('the WannaCry worm spread through it') 'turn it off. Can be undone. Needs a restart' @(@{ type = 'reg-set'; key = $smb; name = 'SMB1'; value = 0 }) }
 

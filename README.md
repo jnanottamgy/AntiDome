@@ -57,7 +57,23 @@ You get the first answer in a minute or two, starting with the riskiest places. 
 
 ## Does it work?
 
-RESULTS
+We test it in two ways, and tell you both results.
+
+**Planted fakes.** For every change, real machines at GitHub plant harmless fake threats. AntiDome has to find every one, change nothing while looking, and put every fix back exactly.
+
+| | Fakes found | Fixes put back exactly | First answer after |
+|---|---|---|---|
+| Windows 11, Windows Server | @WF@ | @WU@ | @WT@ |
+| Mac | @MF@ | @MU@ | @MT@ |
+| Ubuntu | @UF@ | @UU@ | @UT@ |
+
+That shows nothing is broken. It doesn't show that AntiDome finds everything, because the same people wrote the fakes and the rules.
+
+**Blind tests.** So an independent AI that never saw AntiDome prepared computers with 20 bad things each and kept quiet until the results were in. Average number an AI found on the first try, asked nothing more than "can you check my computer?":
+
+@TABLE@
+
+@WORDS@
 
 ## What it can't do
 
