@@ -498,6 +498,12 @@ loose_programs() { # programs in places where any program can write
 }
 search_risky() {
   local f signs
+  if [ $SYSTEM = mac ]; then
+    # macOS asks the user before an app may open these folders. After a "Don't Allow" they simply look empty
+    f=$(for f in Downloads Desktop Documents; do [ -d "$ME/$f" ] && ! ls "$ME/$f" >/dev/null 2>&1 && echo "$f"; done | joined 3)
+    [ -n "$f" ] && gap "The folders $f" 'macOS did not let this app look there. To allow it: System Settings, Privacy & Security, Files and Folders'
+    [ -d "$ME/Library/Safari" ] && ! ls "$ME/Library/Safari" >/dev/null 2>&1 && gap 'Mail, Safari and other things that macOS keeps private' 'to include them: System Settings, Privacy & Security, Full Disk Access, switch on the app this AI runs in, then restart it'
+  fi
   while IFS= read -r f; do case $f in "$WORK"/* | */antidome*) continue ;; esac
     # Just lying in a temporary folder means nothing: build tools and AI tools keep their work there
     signs=$( { name_signs "$f" | grep -v '^place'; [ "$(head -c 2 "$f" 2>/dev/null)" = '#!' ] && script_signs "$f" | awk -F'\t' '$2 >= 60'; } ); [ -n "$signs" ] && { printf '%s\n' "$signs" | add_signs "$f"; sign "$f" place 30 'sits in a temporary or shared folder'; }; done < <(loose_programs /tmp /var/tmp /dev/shm /Users/Shared 2>/dev/null)

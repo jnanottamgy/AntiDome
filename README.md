@@ -12,7 +12,7 @@ Pick one. All four do the same.
 
 **Ask your AI.** Paste this into Claude Code, Codex, Cursor or a similar tool:
 
-> Install the AntiDome skill from github.com/jnanottamgy/AntiDome for me, then check my PC.
+> Install the AntiDome skill from github.com/jnanottamgy/AntiDome for me, then check my PC with it.
 
 **One command**, if you have [Node.js](https://nodejs.org):
 
@@ -29,7 +29,7 @@ npx skills add jnanottamgy/AntiDome -g
 
 **By hand:** [download the ZIP](https://github.com/jnanottamgy/AntiDome/archive/refs/heads/main.zip) and unpack it. On Windows, right-click `install.ps1` and choose Run with PowerShell. On Mac or Linux, run `bash install.sh`. Both ask first and use no internet.
 
-Then open your AI and say **check my PC**.
+Then open your AI and say **check my PC with AntiDome**.
 
 Your AI has to be able to run commands on your computer. Chat websites and phone apps can't, so AntiDome doesn't work there. For a fully private setup, use a local model in OpenCode or Goose.
 

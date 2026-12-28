@@ -29,6 +29,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SKILL\scripts\windows\antid
 bash "SKILL/scripts/unix/antidome.sh" scan
 ```
 
+A Mac may ask the user whether this app can open folders such as Downloads. Tell them first that this is AntiDome looking, and that Allow lets it check them.
+
 **Linux inside Windows (WSL)**, when `uname -r` contains "microsoft": the user's PC is the Windows side. Use the Windows command with `powershell.exe` and the path from `wslpath -w`.
 
 | Command | What it does |

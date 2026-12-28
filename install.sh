@@ -27,4 +27,4 @@ for p in "${places[@]}"; do
   ours "$p" && find "${p:?}/antidome" -depth -delete
   mkdir -p "$p/antidome" && cp -R "$from/." "$p/antidome/" && echo "installed in ${p/#$HOME/~}"
 done
-echo; echo 'Done. Open your AI and say:  check my computer'; echo '(If it was already open, start a new chat first.)'
+echo; echo 'Done. Open your AI and say:  check my PC with AntiDome'; echo '(If it was already open, start a new chat first.)'

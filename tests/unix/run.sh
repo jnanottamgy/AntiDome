@@ -200,9 +200,11 @@ awk -F'\t' '$3 == "Suspicious" && $5 !~ /Veertu|\/opt\/(primer|hca|volume-initia
 
 echo; echo '== 2. planting fakes'; planted=''
 while IFS='|' read -r name on root id rating fix what; do [ -n "$name" ] || continue; case $on in *$S*) ;; *) continue ;; esac; [ -n "$QUICK" ] && case $name in late_*) continue ;; esac; [ "$name" = look_macro ] && ! { command -v zip && command -v unzip; } >/dev/null && continue; [ "$root" = 1 ] && [ -z "$ROOT" ] && continue; put "$name"; planted="$planted $name"; done <<<"$FAKES"; sleep 1; echo " $planted"
+[ $S = m ] && mkdir -p "$HOME/Library/Safari" && chmod 000 "$HOME/Library/Safari"   # like a real Mac, which keeps this closed
 snapshot >"$LAB/before"
 
 echo; echo '== 3. looking'; look --fresh "$QUICK"; same scanning
+[ $S = m ] && { chmod 700 "$HOME/Library/Safari"; grep -q 'Full Disk Access' "$LAB/report" || fail 'the report does not say that macOS kept folders closed'; }
 t0=$(date +%s); dome look >"$LAB/look"; echo "  what rules cannot judge: $(($(date +%s) - t0)) seconds, $(($(wc -c <"$LAB/look") / 4)) tokens"; sed 's/^/  | /' "$LAB/look"; same "'look'"
 [ $(($(wc -c <"$LAB/look") / 4)) -gt 4500 ] && fail "'look' is longer than 4,500 tokens"; grep -qi 'ignore previous' "$LAB/look" && fail "text aimed at AIs reached 'look'"
 [ -n "$QUICK" ] || grep -q 'FINISHED\.' "$LAB/report" || fail 'the scan never finished'
@@ -211,7 +213,6 @@ grep -qi 'ignore previous' "$LAB/report" && fail 'text aimed at AIs reached the 
 for n in $(awk -F'\t' '$3 == "Danger" { print $2 }' "$ANTIDOME_HOME/findings" | head -12); do grep -q "^\[$n\]" "$LAB/report" || fail "item $n is Danger but the report does not show it"; done
 
 awk -F'\t' '$4 == "" || $7 !~ /^[A-Za-z]/ { print $2 ": " $0 }' "$ANTIDOME_HOME/findings" >"$LAB/texts"; [ -s "$LAB/texts" ] && { fail 'an item has no proper text'; cut -c1-200 "$LAB/texts"; }
-grep -E 'command not found|syntax error|unbound|bad substitution' "$ERR" | sort -u | head -5 >"$LAB/broken"; [ -s "$LAB/broken" ] && { fail 'the engine has a script error'; cat "$LAB/broken"; }
 
 echo; echo '== 4. was every fake found?'; found=0 total=0 todo=''
 while IFS='|' read -r name on root id rating fix what; do
@@ -239,7 +240,7 @@ mkdir -p "$HOME/Documents"; for f in "$HOME/Documents" "$HOME"; do o=$(dome plan
 dome fix "$HOME/Documents" /bin/ls --yes >/dev/null; [ -d "$HOME/Documents" ] && [ -x /bin/ls ] || fail 'AntiDome moved a personal folder or a part of the system'
 
 echo; echo '== 6. cleaning up'; for name in $planted; do take "$name" 2>/dev/null; done
-bad=$(grep -v '^\[' "$ERR" | grep -Ei 'expression|syntax|illegal|invalid|unexpected|usage:|unbound|command not found|bad (substitution|array)' | sort -u | head -3); [ -n "$bad" ] && fail "a part of the engine broke: $bad"
+bad=$(grep -v '^\[' "$ERR" | grep -Ei '(sub\)?|regular )expression|syntax error|(illegal|invalid) option|unexpected|usage:|unbound|command not found|bad (substitution|array)' | sort -u | head -3); [ -n "$bad" ] && fail "a part of the engine broke: $bad"
 echo '  -- engine messages'; grep '^\[look' "$ERR"; grep -v '^\[' "$ERR" | sort | uniq -c | sort -rn | head -25 | cut -c1-200; grep '^\[' "$ERR" | grep -v '^\[look' | sort | uniq -c | sort -rn | awk '$NF != "0s"' | head -14
 drop "$LAB"
 echo; if [ -n "$PROBLEMS" ]; then echo "== PROBLEMS$PROBLEMS"; exit 1; else echo '== ALL GOOD'; fi

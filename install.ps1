@@ -28,5 +28,5 @@ foreach ($p in $places) {
     if (Test-Ours $p) { Remove-Item -LiteralPath "$p\antidome" -Recurse -Force }
     [void](New-Item -ItemType Directory -Force "$p\antidome"); Copy-Item -Path "$from\*" -Destination "$p\antidome" -Recurse -Force; "installed in $(Short $p)"
 }
-''; 'Done. Open your AI and say:  check my PC'; '(If it was already open, start a new chat first.)'
+''; 'Done. Open your AI and say:  check my PC with AntiDome'; '(If it was already open, start a new chat first.)'
 if (-not $Yes) { [void](Read-Host 'Press Enter to close') }
