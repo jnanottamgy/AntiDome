@@ -1,6 +1,6 @@
-# AntiDome
+<p align="center"><a href="docs/BRAND.md"><img src="docs/brand/header.svg" width="100%" alt="AntiDome turns the AI on your computer into an antivirus and a mechanic."></a></p>
 
-**Turns the AI on your computer into an antivirus and a mechanic.** You say "check my PC". It looks through every corner, tells you in plain English what's wrong, and fixes only what you say yes to.
+**You only see half your computer. AntiDome turns your AI into an antivirus and a mechanic that looks at the other half.** You say "check my PC". It looks through every corner, tells you in plain English what's wrong, and fixes only what you say yes to.
 
 ![You ask the AI to check your PC. It names a fake Windows program, a failing Wi-Fi driver and Remote Desktop being on, and asks which ones to fix.](docs/demo.png)
 
@@ -35,18 +35,32 @@ Your AI has to be able to run commands on your computer. Chat websites and phone
 
 ## What it looks for
 
-| Question | What it checks |
-|---|---|
-| **Is something bad here?** | Viruses, trojans, spyware, miners, password thieves, fake Windows programs, disguised files, bad browser extensions, remote-control tools you didn't know about, attack commands someone tricked you into pasting, and AI skills or plug-ins that misbehave |
-| **Did someone change something quietly?** | A mail rule that forwards your invoices, a browser that goes through a stranger's server, new bank details in your AI's instructions, a job that copies your documents away |
-| **Is a door open?** | Antivirus or firewall off, missing updates, old programs with known holes, hidden accounts, unknown login keys, websites sent to the wrong place, weak settings |
-| **Is it broken or slow?** | Drivers that fail, are dangerous or need an update, dying disks, failing backups, crashes, heat, what keeps the PC busy, what slows its start, clutter |
+<table>
+<tr>
+<td width="190"><img src="docs/brand/ladybird.svg" width="170" alt="A ladybird above the line, a spider below it"></td>
+<td><b>Is something bad here?</b><br>Viruses, trojans, spyware, miners, password thieves, fake Windows programs, disguised files, bad browser extensions, remote-control tools you didn't know about, attack commands someone tricked you into pasting, and AI skills or plug-ins that misbehave</td>
+</tr>
+<tr>
+<td width="190"><img src="docs/brand/digits.svg" width="170" alt="The number on an invoice, with different digits below the line"></td>
+<td><b>Did someone change something quietly?</b><br>A mail rule that forwards your invoices, a browser that goes through a stranger's server, new bank details in your AI's instructions, a job that copies your documents away</td>
+</tr>
+<tr>
+<td width="190"><img src="docs/brand/doors.svg" width="170" alt="A row of locked doors, one of them open"></td>
+<td><b>Is a door open?</b><br>Antivirus or firewall off, missing updates, old programs with known holes, hidden accounts, unknown login keys, websites sent to the wrong place, weak settings</td>
+</tr>
+<tr>
+<td width="190"><img src="docs/brand/snail.svg" width="170" alt="A snail with a very long trail"></td>
+<td><b>Is it broken or slow?</b><br>Drivers that fail, are dangerous or need an update, dying disks, failing backups, crashes, heat, what keeps the PC busy, what slows its start, clutter</td>
+</tr>
+</table>
 
 Two halves do the work. The engine knows the tricks of malware and checks hundreds of thousands of files in minutes. Your AI has the common sense to notice what only looks wrong to a person.
 
 You get the first answer in a minute or two, starting with the riskiest places. Then it goes through every remaining folder on every drive.
 
 ## What you can count on
+
+<img src="docs/brand/trap.webp" align="right" width="230" alt="A file with eyes and teeth, trapped under a glass dome">
 
 - **Looking never changes anything.** Every fix needs your yes, item by item.
 - **You can undo.** Files go to quarantine, not to the bin. The few things that can't be undone are marked before you agree.
@@ -103,5 +117,9 @@ These are small numbers: 21 runs on Linux computers, with one small and one larg
 ## Look under the hood
 
 AntiDome is plain PowerShell and plain shell script. Nothing to install, nothing hidden: [how it works](docs/HOW-IT-WORKS.md), [the tests](tests/README.md), [the instructions your AI gets](skills/antidome/SKILL.md), [where the lists come from](skills/antidome/data/CREDITS.md).
+
+<a href="docs/BRAND.md"><img src="docs/brand/posters.png" width="100%" alt="Twelve AntiDome posters: what you see above the line, what is really there below it"></a>
+
+Like the look? [Here is all of it](docs/BRAND.md).
 
 [MIT licence](LICENSE). Made by [jnanottamgy](https://github.com/jnanottamgy).
